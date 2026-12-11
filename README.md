@@ -143,3 +143,12 @@ scripts            test-engine.mts, build-openings.mjs, copy-stockfish.mjs
 - Move classification / accuracy are model-based approximations of Chess.com's proprietary Game Review.
 - No matchmaking pool or spectator chat; online play requires an account. Guests can use local/computer play and review (stored in the browser).
 - Passwords reset / email verification are not implemented.
+
+## Deploy: Railway
+
+1. Create a Railway service from this GitHub repo (Nixpacks auto-detects Next.js; build = `npm run build`, start = `npm run start`, Railway injects `PORT`).
+2. Set service variables: `DATABASE_URL` (Supabase pooler URI) and `DATABASE_SSL=true`.
+3. Create the tables once from your machine: `DATABASE_URL="<uri>" DATABASE_SSL=true npx drizzle-kit push` (`drizzle.config.ts` reads the environment; no credentials are stored in the repo).
+4. Health check path: `/api/health` (returns 500 if the database is unreachable).
+
+The build does **not** need a database: the Drizzle/pg connection in `src/db/index.ts` is created lazily on the first query, so `next build` can import API routes without `DATABASE_URL`. At runtime a missing `DATABASE_URL` still fails loudly.
