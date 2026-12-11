@@ -90,6 +90,7 @@ function liveClocks(g: Game, now: number) {
 async function finish(tx: Tx, g: Game, result: "1-0" | "0-1" | "1/2-1/2", termination: string, patch: Partial<Game> = {}) {
   if (g.finalized) return;
   const now = new Date();
+  const clocks = liveClocks(g, now.getTime());
   const rated = !!g.whiteId && !!g.blackId && g.moves.length >= 2;
   let wDelta: number | null = null;
   let bDelta: number | null = null;
@@ -111,6 +112,8 @@ async function finish(tx: Tx, g: Game, result: "1-0" | "0-1" | "1/2-1/2", termin
   await tx
     .update(games)
     .set({
+      whiteTimeMs: Math.max(0, clocks.w),
+      blackTimeMs: Math.max(0, clocks.b),
       ...patch,
       status: "finished",
       result,
@@ -157,9 +160,8 @@ async function finish(tx: Tx, g: Game, result: "1-0" | "0-1" | "1/2-1/2", termin
 }
 
 /** Lazily applies time-outs and abandonment. Must run inside a locked transaction. */
-async function settle(tx: Tx, g: Game, viewerId?: string): Promise<Game> {
+async function settle(tx: Tx, g: Game, viewerId?: string, now = Date.now()): Promise<Game> {
   if (g.status !== "active") return g;
-  const now = Date.now();
   const clocks = liveClocks(g, now);
   const turn: Color = g.moves.length % 2 === 0 ? "w" : "b";
 
@@ -269,12 +271,19 @@ export async function playMove(
   id: string,
   mv: { from: string; to: string; promotion?: string; ply: number },
 ): Promise<GameView> {
+  let settledInactive = false;
   const g = await db.transaction(async (tx) => {
     let g = await lockGame(tx, id);
     const me = colorOf(g, user.id);
     if (!me) throw new HttpError(403, "You are not a player in this game.");
-    g = await settle(tx, g, user.id);
-    if (g.status !== "active") throw new HttpError(409, "This game is not active.");
+    // Use one instant after acquiring the row lock for both flag adjudication and
+    // clock switching, so the submitting player is not charged for rule processing.
+    const committedAt = Date.now();
+    g = await settle(tx, g, user.id, committedAt);
+    if (g.status !== "active") {
+      settledInactive = true;
+      return g;
+    }
     const turn: Color = g.moves.length % 2 === 0 ? "w" : "b";
     if (turn !== me) throw new HttpError(409, "It is not your turn.");
     if (mv.ply !== g.moves.length) throw new HttpError(409, "Your board is out of date. Syncing…");
@@ -289,7 +298,7 @@ export async function playMove(
     }
 
     // Authoritative clocks (clocks start running after each side's first move)
-    const now = new Date();
+    const now = new Date(committedAt);
     let wTime = g.whiteTimeMs;
     let bTime = g.blackTimeMs;
     if (g.moves.length >= 2 && g.lastMoveAt) {
@@ -315,17 +324,25 @@ export async function playMove(
     }
     return (await tx.select().from(games).where(eq(games.id, id)))[0];
   });
+  if (settledInactive) throw new HttpError(409, "This game is not active.");
   return viewOf(g, user.id);
 }
 
 export type GameAction = "resign" | "draw-offer" | "draw-accept" | "draw-decline" | "rematch";
 
 export async function gameAction(user: AuthUser, id: string, action: GameAction): Promise<GameView> {
+  let settledInactive = false;
   const g = await db.transaction(async (tx) => {
     let g = await lockGame(tx, id);
     const me = colorOf(g, user.id);
     if (!me) throw new HttpError(403, "You are not a player in this game.");
+    const wasActive = g.status === "active";
     g = await settle(tx, g, user.id);
+    // Do not roll back a result settled by this request when rejecting an action.
+    if (wasActive && g.status !== "active" && action !== "rematch") {
+      settledInactive = true;
+      return g;
+    }
     const opp: Color = me === "w" ? "b" : "w";
 
     if (action === "rematch") {
@@ -377,6 +394,7 @@ export async function gameAction(user: AuthUser, id: string, action: GameAction)
     }
     return (await tx.select().from(games).where(eq(games.id, id)))[0];
   });
+  if (settledInactive) throw new HttpError(409, "This game is not active.");
   return viewOf(g, user.id);
 }
 

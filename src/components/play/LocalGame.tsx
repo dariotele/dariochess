@@ -403,13 +403,13 @@ export function LocalGame({ config, onExit }: { config: LocalConfig; onExit: () 
   };
 
   const playerActions = () => (
-    <div className="grid grid-cols-3 gap-1.5">
-      <button className="btn btn-secondary !px-2 text-xs" onClick={undo} disabled={records.length === 0 && !manualEnd} aria-label="Undo last move"><Undo2 size={15} /> Undo</button>
-      <button className="btn btn-secondary !px-2 text-xs" onClick={redo} disabled={redoStack.length === 0} aria-label="Redo move"><Redo2 size={15} /> Redo</button>
-      <button className="btn btn-secondary !px-2 text-xs" onClick={offerDraw} disabled={!!end || records.length < 2} aria-label="Offer draw"><Handshake size={15} /> Draw</button>
-      <button className="btn btn-secondary !px-2 text-xs" onClick={() => setModal("resign")} disabled={!!end || records.length === 0} aria-label="Resign"><Flag size={15} /> Resign</button>
-      <button className="btn btn-secondary !px-2 text-xs" onClick={resetGame} aria-label="Reset game"><RotateCcw size={15} /> Reset</button>
-      <button className="btn btn-secondary !px-2 text-xs" onClick={exitGame} aria-label="Start a new game"><Download size={15} /> New</button>
+    <div className="two-sided-actions grid grid-cols-3 gap-1.5">
+      <button className="btn btn-secondary !px-2 text-xs" onClick={undo} disabled={records.length === 0 && !manualEnd} aria-label="Undo last move"><Undo2 size={15} /> <span>Undo</span></button>
+      <button className="btn btn-secondary !px-2 text-xs" onClick={redo} disabled={redoStack.length === 0} aria-label="Redo move"><Redo2 size={15} /> <span>Redo</span></button>
+      <button className="btn btn-secondary !px-2 text-xs" onClick={offerDraw} disabled={!!end || records.length < 2} aria-label="Offer draw"><Handshake size={15} /> <span>Draw</span></button>
+      <button className="btn btn-secondary !px-2 text-xs" onClick={() => setModal("resign")} disabled={!!end || records.length === 0} aria-label="Resign"><Flag size={15} /> <span>Resign</span></button>
+      <button className="btn btn-secondary !px-2 text-xs" onClick={resetGame} aria-label="Reset game"><RotateCcw size={15} /> <span>Reset</span></button>
+      <button className="btn btn-secondary !px-2 text-xs" onClick={exitGame} aria-label="Start a new game"><Download size={15} /> <span>New</span></button>
     </div>
   );
 
@@ -418,20 +418,21 @@ export function LocalGame({ config, onExit }: { config: LocalConfig; onExit: () 
     ? <div className="rounded-lg bg-accent/15 px-3 py-2 text-sm font-semibold">{terminationMessage(end.result, end.termination)} <span className="text-muted">({end.result})</span></div>
     : <div className="rounded-lg bg-panel2 px-3 py-2 text-sm">{turn === "w" ? "White" : "Black"} to move{thinking ? " · Stockfish is thinking…" : ""}</div>;
   const playerBoard = twoSided ? (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-2">
-      <section className="two-sided-player card space-y-2 p-2 sm:p-3" aria-label="Black player's side">
+    <div className="two-sided-layout mx-auto flex w-full max-w-4xl flex-col gap-2">
+      <section className="two-sided-player two-sided-black card space-y-2 p-2 sm:p-3" aria-label="Black player's side">
         <div className="two-sided-rotate space-y-2">
-          <div className="text-center text-xs font-extrabold uppercase tracking-widest text-muted">Black · facing this side</div>
+          <div className="two-sided-label text-center text-xs font-extrabold uppercase tracking-widest text-muted">Black · facing this side</div>
           {bar("b")}
           {playerActions()}
         </div>
       </section>
-      <div className="two-sided-shared-board mx-auto w-full max-w-[min(100%,calc(100vh-20rem))] min-w-[280px]">
-        <div className="mb-1 text-center text-xs font-semibold text-muted">One shared board · White is at the bottom of this screen</div>
+      <div className="two-sided-shared-board mx-auto w-full max-w-[min(100%,calc(100dvh-20rem))] min-w-0">
+        <div className="two-sided-board-label mb-1 text-center text-xs font-semibold text-muted">One shared board · White is at the bottom of this screen</div>
         {showEval && <EvalBar score={evalScore} orientation="w" loading={live.loading && !live.error} />}
         <Board
           fen={shownFen}
           orientation="w"
+          faceBlackPieces
           movable={movable}
           lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
           onMove={(from, to, promotion) => applyMove(from, to, promotion)}
@@ -439,19 +440,19 @@ export function LocalGame({ config, onExit }: { config: LocalConfig; onExit: () 
           animate={!viewing}
         />
       </div>
-      <section className="two-sided-player card space-y-2 p-2 sm:p-3" aria-label="White player's side">
+      <section className="two-sided-player two-sided-white card space-y-2 p-2 sm:p-3" aria-label="White player's side">
         <div className="space-y-2">
-          <div className="text-center text-xs font-extrabold uppercase tracking-widest text-muted">White · facing this side</div>
+          <div className="two-sided-label text-center text-xs font-extrabold uppercase tracking-widest text-muted">White · facing this side</div>
           {bar("w")}
           {playerActions()}
         </div>
       </section>
-      <p className="px-1 text-center text-xs text-muted">Place the phone or tablet between the players. The top controls face Black; the bottom controls face White. Both sides play on this single shared position.</p>
+      <p className="two-sided-hint px-1 text-center text-xs text-muted">Place the phone or tablet between the players. The top controls face Black; the bottom controls face White. Both sides play on this single shared position.</p>
     </div>
   ) : (
-    <div className="mx-auto w-full max-w-[min(100%,calc(100vh-11rem))] min-w-[280px]">
-      {bar(topColor)}
-      <div className="my-1.5 flex gap-2">
+    <div className="game-board-layout mx-auto w-full max-w-[min(100%,calc(100dvh-16.5rem))] min-w-0">
+      <div className="game-player-top">{bar(topColor)}</div>
+      <div className="game-board-center my-1.5 flex gap-2">
         {showEval && <EvalBar score={evalScore} orientation={displayedOrientation} loading={live.loading && !live.error} />}
         <div className="min-w-0 flex-1">
           <div key={autoTurnFlip ? displayedOrientation : "standard"} className={autoTurnFlip && lastNew > 0 ? "board-flip-animate" : ""}>
@@ -467,14 +468,14 @@ export function LocalGame({ config, onExit }: { config: LocalConfig; onExit: () 
           </div>
         </div>
       </div>
-      {bar(botColor)}
+      <div className="game-player-bottom">{bar(botColor)}</div>
     </div>
   );
 
   return (
     <div className={`mx-auto grid max-w-6xl gap-4 ${twoSided ? "grid-cols-1" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`}>
       <div className="min-w-0">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-panel2 px-3 py-2">
+        <div className={`game-heading mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-panel2 px-3 py-2 ${twoSided ? "two-sided-heading" : ""}`}>
           <div className="text-sm font-bold">
             {config.mode === "computer" && <Cpu size={15} className="mr-1 inline" />}
             {gameTitle}<span className="ml-2 text-xs font-semibold text-muted">{tcLabel(config.tc)}</span>
@@ -485,7 +486,7 @@ export function LocalGame({ config, onExit }: { config: LocalConfig; onExit: () 
         {playerBoard}
       </div>
 
-      <aside className={`card flex flex-col gap-3 p-3 ${twoSided ? "" : "lg:max-h-[calc(100vh-7rem)]"}`}>
+      <aside className={`card flex flex-col gap-3 p-3 ${twoSided ? "" : "lg:max-h-[calc(100dvh-7rem)]"}`}>
         <div className="flex items-center justify-between px-1">
           <div className="text-sm font-bold">{gameTitle}<span className="ml-2 text-xs font-semibold text-muted">{tcLabel(config.tc)}</span></div>
           {thinking && <span className="flex items-center gap-1.5 text-xs font-semibold text-muted" role="status"><Loader2 size={14} className="animate-spin" /> Thinking…</span>}

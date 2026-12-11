@@ -20,6 +20,8 @@ const THEME_VOICES: Record<SoundTheme, ThemeVoice> = {
 };
 
 let audio: AudioContext | null = null;
+let output: DynamicsCompressorNode | null = null;
+let soundInput: GainNode | null = null;
 let configuration: SoundConfiguration = {
   sound: true,
   soundVolume: 0.65,
@@ -43,6 +45,30 @@ function getAudio(): AudioContext | null {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
     audio = new AC();
+    // Shared headroom and peak control also protect against overlapping effects.
+    const boost = audio.createGain();
+    boost.gain.value = 2;
+    output = audio.createDynamicsCompressor();
+    output.threshold.value = -10;
+    output.knee.value = 6;
+    output.ratio.value = 12;
+    output.attack.value = 0.003;
+    output.release.value = 0.15;
+    // The compressor alone can overshoot during the first few milliseconds of
+    // a burst. A gently saturated, bounded final stage leaves additional
+    // headroom when several effects start at once.
+    const limiter = audio.createWaveShaper();
+    const curve = new Float32Array(4097);
+    const strength = 1.3;
+    const scale = 0.85 / Math.tanh(strength);
+    for (let i = 0; i < curve.length; i++) {
+      const x = (2 * i) / (curve.length - 1) - 1;
+      curve[i] = scale * Math.tanh(strength * x);
+    }
+    limiter.curve = curve;
+    limiter.oversample = "2x";
+    boost.connect(output).connect(limiter).connect(audio.destination);
+    soundInput = boost;
   }
   if (audio.state === "suspended") void audio.resume();
   return audio;
@@ -57,7 +83,7 @@ function tone(c: AudioContext, freq: number, start: number, duration: number, wa
   envelope.gain.setValueAtTime(0.0001, start);
   envelope.gain.exponentialRampToValueAtTime(Math.max(0.0001, gain), start + Math.min(0.012, duration / 3));
   envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  oscillator.connect(envelope).connect(c.destination);
+  oscillator.connect(envelope).connect(soundInput ?? c.destination);
   oscillator.start(start);
   oscillator.stop(start + duration + 0.02);
 }
@@ -75,7 +101,7 @@ function noise(c: AudioContext, start: number, duration: number, gain: number, c
   const envelope = c.createGain();
   envelope.gain.setValueAtTime(gain, start);
   envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  source.connect(filter).connect(envelope).connect(c.destination);
+  source.connect(filter).connect(envelope).connect(soundInput ?? c.destination);
   source.start(start);
 }
 

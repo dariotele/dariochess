@@ -10,7 +10,7 @@ Play chess against **Stockfish**, on one device, or online against a friend — 
 - **Board**: drag & drop, click-to-move, legal-move dots, last-move + check highlights, coordinates, flip, slide animation, captured pieces & material, touch-friendly.
 - **Modes**: local two-player, vs Stockfish (5 levels, choose White/Black/random), online private rooms.
 - **Clocks**: Bullet/Blitz/Rapid/Classical presets + custom, increment support. Online clocks are server-authoritative; time-outs are detected on the server (a flagged player loses, or a draw if the opponent cannot mate).
-- **Online**: room codes + invitation URLs (`/game/ABC123`), opposite colours, resign, draw offers, rematch, presence indicator, auto-reconnect, abandonment detection (90 s without heartbeat), duplicate/out-of-order move protection (`ply` check + row locking), Elo ratings (K=32).
+- **Online**: room codes + invitation URLs (`/game/ABC123`), opposite colours, resign, draw offers, rematch, presence indicator, auto-reconnect, abandonment detection (90 s without heartbeat), duplicate/out-of-order move protection (`ply` check + row locking), a single cancellable premove, Elo ratings (K=32).
 - **Stockfish 19** (stockfish.js, WASM) in a **Web Worker** over UCI: depth control, MultiPV, stop/cancel, position cache, skill levels for play.
 - **Game Review**: every position analysed (MultiPV 2); each move classified **Brilliant / Great / Best / Excellent / Good / Book / Inaccuracy / Mistake / Missed win / Blunder**; per-colour accuracy; eval graph; vertical **evaluation bar** (pawn units, mate scores, smooth animation); best move arrow + best continuation; opening name + ECO code; Quick/Normal/Deep analysis; cancellable; results saved so they are not recomputed.
 - **History & PGN**: games saved to your account (or this browser for guests), import/export PGN, replay and review old games.
@@ -20,6 +20,10 @@ Play chess against **Stockfish**, on one device, or online against a friend — 
 - **Sounds**: five original synthesized Web Audio themes (Classic, Modern, Soft, Arcade, Minimal), a master switch/volume, twelve individually switchable/level-adjustable effects, immediate previews, and duplicate-event protection.
 - **Local 2 Player**: Standard (default), automatic side-to-move flipping after committed moves, or a two-sided phone/tablet layout with opposing player-facing controls on one shared board. Undo/redo/reset preserve the full chess.js state.
 - **Computer play**: Stockfish searches immediately; the selected move is presented after a cancellable 1000 ms thinking interval with a visible status indicator.
+
+### Online premoves
+
+While the opponent is thinking, select or drag one of your pieces to its intended square. The highlighted move is queued locally; choosing another replaces it. Cancel it with **Cancel premove** or Escape. The opponent's committed move is received first, then your queued move is checked against the new position and sent through the normal authoritative move API. An illegal or outdated premove is discarded. Promotion choices are preserved. Premoves are kept in memory only, survive a short disconnect while the page remains open, and are cleared on reload or when the game ends. Candidates are geometric hints, not guaranteed legal moves; clicking a square occupied by your own piece selects that piece instead. Because this uses existing polling and normal server validation, it is not a zero-time premove and network/polling delays still count against the clock.
 
 ### How Game Review classifies moves
 
@@ -69,7 +73,7 @@ npm test
 npm run build
 ```
 
-`npm test` runs three executable suites: settings/localStorage migration and server-schema validation (including sound synthesis/muting/deduplication and SVG asset completeness), Local 2 Player presentation + exact 1000 ms delay + chess.js undo/redo state restoration, and the existing integration suite against the **same committed Stockfish JS/WASM assets used by the browser**. The engine suite checks UCI startup, returned legal moves, MultiPV, mate detection (`Qxf7#` → `M1`), score perspective, cache, stop/recovery, Game Review, PGN and openings.
+`npm test` runs the core executable suites: settings/localStorage migration and server-schema validation (including sound synthesis/muting/deduplication and SVG asset completeness), Local 2 Player presentation + exact 1000 ms delay + chess.js undo/redo state restoration, and the existing integration suite against the **same committed Stockfish JS/WASM assets used by the browser**. The engine suite checks UCI startup, returned legal moves, MultiPV, mate detection (`Qxf7#` → `M1`), score perspective, cache, stop/recovery, Game Review, PGN and openings.
 
 The multiplayer/API regression script (including authenticated settings persistence and invalid-payload checks) needs a running app and a configured PostgreSQL database:
 
@@ -140,7 +144,7 @@ scripts            settings/local/engine tests, multiplayer + settings API regre
 
 ## Known limitations
 
-- Multiplayer uses 1-second polling, not websockets; move latency is ≈ 0.5–1 s for the opponent's board (your own moves appear instantly).
+- Multiplayer uses foreground polling every 400 ms plus request/server latency, not websockets; actual move latency varies and optimistic local moves appear immediately.
 - Server timeouts are applied when a player/spectator next polls, so a finished-on-time game may be recorded up to ~1 s after the flag falls.
 - The lite Stockfish network is weaker than the full 94 MB engine (still far above human level) and review depth on phones is slower. "Deep" can take several minutes on a long game.
 - Move classification / accuracy are model-based approximations of Chess.com's proprietary Game Review.

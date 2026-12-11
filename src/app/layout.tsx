@@ -12,6 +12,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
   themeColor: "#161512",
 };
 
@@ -26,7 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen antialiased">
         <Providers>
           <NavBar />
-          <main className="mx-auto w-full max-w-7xl px-3 pb-16 pt-4 sm:px-5">{children}</main>
+          <main className="site-main mx-auto w-full max-w-7xl px-3 pb-16 pt-4 sm:px-5">{children}</main>
         </Providers>
       </body>
     </html>

@@ -7,11 +7,13 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:settings && npm run test:local && npm run test:engine",
+    "test": "npm run test:settings && npm run test:local && npm run test:engine && npm run test:online-sync && npm run test:premove",
     "test:settings": "tsx scripts/test-settings.mts",
     "test:local": "tsx scripts/test-local-game.mts",
     "test:engine": "tsx scripts/test-engine.mts",
-    "test:multiplayer": "node scripts/test-multiplayer.mjs"
+    "test:multiplayer": "node scripts/test-multiplayer.mjs",
+    "test:online-sync": "tsx scripts/test-online-sync.mts",
+    "test:premove": "tsx scripts/test-premove.mts"
   },
   "dependencies": {
     "chess.js": "^1.4.0",

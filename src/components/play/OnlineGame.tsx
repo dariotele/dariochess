@@ -12,6 +12,8 @@ import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { buildPgn, detectGameEnd, materialFromFen, replay, START_FEN, tcLabel, terminationMessage, type Color } from "@/lib/chess-utils";
 import { useSettings } from "@/lib/settings";
+import { acceptGameSnapshot } from "@/lib/online-sync";
+import { resolvePremove, type Premove, type Promotion } from "@/lib/premove";
 import { playSound, soundForMove } from "@/lib/sound";
 import type { GameView } from "@/server/games";
 
@@ -24,6 +26,8 @@ export function OnlineGame({ id }: { id: string }) {
   const [fatal, setFatal] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const [optimistic, setOptimistic] = useState<string[] | null>(null);
+  const [premove, setPremove] = useState<Premove | null>(null);
+  const premoveRef = useRef<Premove | null>(null);
   const [viewPly, setViewPly] = useState<number | null>(null);
   const [flipped, setFlipped] = useState(settings.orientation === "black");
   const [modal, setModal] = useState<"resign" | "result" | null>(null);
@@ -37,10 +41,25 @@ export function OnlineGame({ id }: { id: string }) {
   const shownResult = useRef(false);
   const busy = useRef(false);
 
-  const applyView = useCallback((v: GameView) => {
-    setServerOffset(v.serverNow - Date.now());
-    setGame(v);
-    setOptimistic((o) => (o && v.moves.length >= o.length ? null : o));
+  // Sequence requests at dispatch, not completion: a slow poll must not undo a move
+  // or an action that was already acknowledged by the server.
+  const requestSequence = useRef(0);
+  const accepted = useRef<{ view: GameView; sequence: number } | null>(null);
+  const requestView = useCallback(async (url: string, init?: RequestInit & { json?: unknown }) => {
+    const sequence = ++requestSequence.current;
+    const sent = Date.now();
+    const view = await api<GameView>(url, init);
+    const received = Date.now();
+    const previous = accepted.current;
+    if (!acceptGameSnapshot(
+      previous && { ...previous.view, sequence: previous.sequence },
+      { ...view, sequence },
+    )) return;
+    accepted.current = { view, sequence };
+    // Midpoint estimate limits systematic error from response transit time.
+    setServerOffset(view.serverNow - (sent + received) / 2);
+    setGame(view);
+    setOptimistic((o) => (o && view.moves.length >= o.length ? null : o));
     setOffline(false);
   }, []);
 
@@ -49,17 +68,22 @@ export function OnlineGame({ id }: { id: string }) {
     if (authLoading) return;
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
+    let polling = false;
     const poll = async () => {
+      if (polling || stop) return;
+      polling = true;
       try {
-        if (!busy.current) applyView(await api<GameView>(`/api/games/${id}`));
+        if (!busy.current) await requestView(`/api/games/${id}`);
       } catch (e) {
         if (e instanceof ApiError && (e.status === 404 || e.status === 400)) {
-          setFatal(e.message);
+          if (!stop) setFatal(e.message);
+          polling = false;
           return;
         }
-        setOffline(true);
+        if (!stop) setOffline(true);
       }
-      if (!stop) timer = setTimeout(poll, document.hidden ? 3000 : 1000);
+      polling = false;
+      if (!stop) timer = setTimeout(poll, document.hidden ? 3000 : 400);
     };
     void poll();
     const onVis = () => {
@@ -76,18 +100,17 @@ export function OnlineGame({ id }: { id: string }) {
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("online", onVis);
     };
-  }, [id, authLoading, applyView]);
+  }, [id, authLoading, requestView]);
 
   // Auto-join via invitation link
   useEffect(() => {
     if (!game || !user || joinTried.current) return;
     if (game.status === "waiting" && !game.color) {
       joinTried.current = true;
-      api<GameView>(`/api/games/${id}/join`, { method: "POST" })
-        .then(applyView)
+      requestView(`/api/games/${id}/join`, { method: "POST" })
         .catch((e: Error) => setError(e.message));
     }
-  }, [game, user, id, applyView]);
+  }, [game, user, id, requestView]);
 
   // Redirect to rematch
   useEffect(() => {
@@ -159,13 +182,13 @@ export function OnlineGame({ id }: { id: string }) {
   const clockFor = (c: Color) => {
     if (!game) return null;
     const base = c === "w" ? game.whiteTimeMs : game.blackTimeMs;
-    if (game.status === "active" && !optimistic && game.moves.length >= 2 && game.lastMoveAt && game.turn === c) {
+    if (game.status === "active" && game.moves.length >= 2 && game.lastMoveAt && game.turn === c) {
       return Math.max(0, base - (now + serverOffset - game.lastMoveAt));
     }
     return Math.max(0, base);
   };
 
-  const sendMove = async (from: string, to: string, promotion?: string) => {
+  const sendMove = useCallback(async (from: string, to: string, promotion?: string) => {
     if (!game || !myColor || busy.current) return;
     let san: string;
     try {
@@ -181,24 +204,61 @@ export function OnlineGame({ id }: { id: string }) {
     setError(null);
     busy.current = true;
     try {
-      applyView(await api<GameView>(`/api/games/${id}/move`, { method: "POST", json: { from, to, promotion, ply } }));
+      await requestView(`/api/games/${id}/move`, { method: "POST", json: { from, to, promotion, ply } });
     } catch (e) {
       setOptimistic(null);
       setError((e as Error).message);
       try {
-        applyView(await api<GameView>(`/api/games/${id}`));
+        await requestView(`/api/games/${id}`);
       } catch {
         /* next poll will retry */
       }
     } finally {
       busy.current = false;
     }
-  };
+  }, [game, myColor, id, requestView]);
+
+  const clearPremove = useCallback((message?: string) => {
+    premoveRef.current = null;
+    setPremove(null);
+    if (message) setError(message);
+  }, []);
+
+  const queuePremove = useCallback((from: string, to: string, promotion?: Promotion) => {
+    // An accepted response may have arrived after the board was rendered.
+    // Do not queue against a position the client already knows is stale.
+    if (!game || !myColor || game.status !== "active" || game.turn === myColor ||
+        optimistic || busy.current || accepted.current?.view !== game) return;
+    const queued: Premove = { from, to, promotion, ply: game.moves.length, moves: [...game.moves] };
+    premoveRef.current = queued;
+    setPremove(queued);
+    setError(null);
+  }, [game, myColor, optimistic]);
+
+  // Consume the queue synchronously before submitting, so Strict Mode, polling
+  // and reconnection cannot submit the same premove twice.
+  useEffect(() => {
+    const queued = premoveRef.current;
+    if (!queued || !game || !myColor) return;
+    const decision = resolvePremove(queued, game, myColor);
+    if (decision === "wait") return;
+    clearPremove(decision === "discard" && game.status === "active" ? "Premove cancelled because it is no longer legal." : undefined);
+    if (decision === "play") void sendMove(queued.from, queued.to, queued.promotion);
+  }, [game, myColor, premove, clearPremove, sendMove]);
+
+  useEffect(() => {
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+      if (premoveRef.current) clearPremove();
+    };
+    window.addEventListener("keydown", cancel);
+    return () => window.removeEventListener("keydown", cancel);
+  }, [clearPremove]);
 
   const act = async (type: "resign" | "draw-offer" | "draw-accept" | "draw-decline" | "rematch") => {
     setError(null);
     try {
-      applyView(await api<GameView>(`/api/games/${id}/action`, { method: "POST", json: { type } }));
+      await requestView(`/api/games/${id}/action`, { method: "POST", json: { type } });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -263,7 +323,8 @@ export function OnlineGame({ id }: { id: string }) {
     );
   };
 
-  const canMove = game.status === "active" && !!myColor && turn === myColor && !viewing;
+  const canMove = game.status === "active" && !!myColor && turn === myColor && !viewing && !optimistic;
+  const canPremove = game.status === "active" && !!myColor && game.turn !== myColor && !viewing && !optimistic;
   const opp: Color | null = myColor ? (myColor === "w" ? "b" : "w") : null;
   const oppOffline = game.status === "active" && opp && !isOnline(opp);
   const pgn = buildPgn({
@@ -289,29 +350,38 @@ export function OnlineGame({ id }: { id: string }) {
   return (
     <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0">
-        <div className="mx-auto w-full min-w-[280px] max-w-[min(100%,calc(100vh-11rem))]">
+        <div className="game-board-layout mx-auto w-full min-w-0 max-w-[min(100%,calc(100dvh-16.5rem))]">
           {offline && (
-            <div className="mb-2 flex items-center gap-2 rounded-lg bg-yellow-500/15 px-3 py-2 text-sm font-semibold text-yellow-500">
+            <div className="game-board-notice mb-2 flex items-center gap-2 rounded-lg bg-yellow-500/15 px-3 py-2 text-sm font-semibold text-yellow-500">
               <WifiOff size={16} /> Connection lost — reconnecting automatically…
             </div>
           )}
-          {bar(topColor)}
-          <div className="my-1.5">
+          <div className="game-player-top">{bar(topColor)}</div>
+          <div className="game-board-center my-1.5">
             <Board
               fen={shownFen}
               orientation={orientation}
               movable={canMove ? myColor : null}
+              premoveColor={canPremove ? myColor : null}
+              queuedPremove={!viewing ? premove : null}
+              onPremove={queuePremove}
               lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
               onMove={(f, t, p) => void sendMove(f, t, p)}
               onIllegalMove={() => playSound("illegal")}
               animate={!viewing}
             />
           </div>
-          {bar(botColor)}
+          <div className="game-player-bottom">{bar(botColor)}</div>
+          {premove && (
+            <div className="game-premove-notice mt-1 flex items-center justify-between gap-2 rounded-lg bg-blue-500/15 px-3 py-1 text-sm" role="status">
+              <span>Premove {premove.from}–{premove.to}{premove.promotion ? `=${premove.promotion.toUpperCase()}` : ""} queued</span>
+              <button type="button" className="btn btn-secondary !min-h-9 !px-3" onClick={() => clearPremove()}>Cancel premove</button>
+            </div>
+          )}
         </div>
       </div>
 
-      <aside className="card flex flex-col gap-3 p-3 lg:max-h-[calc(100vh-7rem)]">
+      <aside className="card flex flex-col gap-3 p-3 lg:max-h-[calc(100dvh-7rem)]">
         <div className="flex items-center justify-between px-1 text-sm font-bold">
           <span>Room <span className="font-mono tracking-widest">{id}</span></span>
           <span className="text-xs font-semibold text-muted">{tcLabel({ base: game.baseMs / 1000, inc: game.incrementMs / 1000 })}</span>
@@ -367,7 +437,7 @@ export function OnlineGame({ id }: { id: string }) {
         {game.status === "active" && myColor && game.drawOfferBy === myColor && <div className="rounded-lg bg-panel2 px-3 py-2 text-sm">Draw offer sent — waiting for a reply…</div>}
         {game.status === "active" && myColor && (
           <div className={`rounded-lg px-3 py-2 text-sm font-semibold ${turn === myColor ? "bg-accent/20" : "bg-panel2 text-muted"}`}>
-            {turn === myColor ? "Your move" : "Opponent is thinking…"}
+            {turn === myColor ? "Your move" : "Opponent is thinking… You can queue a premove."}
           </div>
         )}
         {game.status === "finished" && (

@@ -25,14 +25,14 @@ export function NavBar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-panel/90 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:px-5">
+      <div className="site-header-inner mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:px-5">
         <Link href="/" className="mr-2 flex items-center gap-2 text-lg font-extrabold tracking-tight">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-accent text-white">
             <Crown size={18} />
           </span>
           Gambit
         </Link>
-        <nav className="hidden items-center gap-1 md:flex">
+        <nav className="hidden items-center gap-1 lg:flex">
           {links.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
@@ -83,13 +83,13 @@ export function NavBar() {
                 </Link>
               </div>
             ))}
-          <button className="btn btn-secondary !min-h-9 !px-2.5 md:hidden" aria-label="Menu" onClick={() => setOpen((o) => !o)}>
+          <button className="btn btn-secondary !min-h-9 !px-2.5 lg:hidden" aria-label="Menu" onClick={() => setOpen((o) => !o)}>
             {open ? <X size={18} /> : <Menu size={18} />}
           </button>
         </div>
       </div>
       {open && (
-        <div className="border-t border-line bg-panel px-3 py-2 md:hidden">
+        <div className="border-t border-line bg-panel px-3 py-2 lg:hidden">
           {links.map(({ href, label, icon: Icon }) => (
             <Link key={href} href={href} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-3 font-semibold hover:bg-panel2">
               <Icon size={18} /> {label}

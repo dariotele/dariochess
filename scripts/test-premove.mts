@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { Chess } from "chess.js";
+import { premoveTargets, resolvePremove, type Premove } from "../src/lib/premove";
+const chess = new Chess();
+const pieces = Object.fromEntries(chess.board().flat().filter((p) => p !== null).map((p) => [p.square, p.color === "w" ? p.type.toUpperCase() : p.type]));
+const white = premoveTargets(pieces, "w");
+const black = premoveTargets(pieces, "b");
+assert(white.get("g1")?.some((m) => m.to === "f3"));
+assert(!white.get("g1")?.some((m) => m.to === "e2"), "friendly piece remains selectable");
+assert(white.get("e2")?.some((m) => m.to === "e4"));
+assert(black.get("e7")?.some((m) => m.to === "e5"));
+assert(white.get("e2")?.some((m) => m.to === "d3"), "future pawn capture may target an empty square");
+assert(!white.has("a8"));
+const q: Premove = { from: "e7", to: "e5", ply: 0, moves: [] };
+assert.equal(resolvePremove(q, { status: "active", moves: [], turn: "w" }, "b"), "wait");
+assert.equal(resolvePremove(q, { status: "active", moves: ["e4"], turn: "b" }, "b"), "play");
+assert.equal(resolvePremove({ ...q, to: "e4" }, { status: "active", moves: ["e4"], turn: "b" }, "b"), "discard");
+assert.equal(resolvePremove(q, { status: "finished", moves: ["e4"], turn: "b" }, "b"), "discard");
+assert.equal(resolvePremove(q, { status: "active", moves: ["e4", "e5", "Nf3"], turn: "b" }, "b"), "discard");
+const mismatch: Premove = { from: "b1", to: "c3", ply: 2, moves: ["e4", "e5"] };
+assert.equal(resolvePremove(mismatch, { status: "active", moves: ["d4", "d5", "c4"], turn: "w" }, "w"), "discard");
+// A pawn promotion must include the chosen piece and is tested with a real legal history.
+const path = new Chess();
+for (const san of ["a4", "h5", "a5", "h4", "a6", "h3", "axb7", "hxg2"]) path.move(san);
+const history = path.history();
+const promoted: Premove = { from: "b7", to: "a8", promotion: "n", ply: 7, moves: history.slice(0,7) };
+assert.equal(resolvePremove(promoted, { status: "active", moves: history, turn: "w" }, "w"), "play");
+console.log("Premove candidate and authoritative resolution: 13 assertions passed");

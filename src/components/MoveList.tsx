@@ -17,8 +17,15 @@ export function MoveList({
   classes?: (Classification | undefined)[];
 }) {
   const activeRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: "nearest" });
+    const list = listRef.current;
+    const active = activeRef.current;
+    if (!list || !active) return;
+    const bounds = list.getBoundingClientRect();
+    const item = active.getBoundingClientRect();
+    if (item.top < bounds.top) list.scrollTop -= bounds.top - item.top;
+    else if (item.bottom > bounds.bottom) list.scrollTop += item.bottom - bounds.bottom;
   }, [current, records.length]);
 
   const rows: { n: number; w?: number; b?: number }[] = [];
@@ -51,7 +58,7 @@ export function MoveList({
   };
 
   return (
-    <div className="max-h-64 overflow-y-auto pr-1 lg:max-h-none lg:flex-1" role="list" aria-label="Move list">
+    <div ref={listRef} className="max-h-64 overflow-y-auto pr-1 lg:max-h-none lg:flex-1" role="list" aria-label="Move list">
       {rows.length === 0 && <p className="px-2 py-4 text-center text-sm text-muted">No moves yet.</p>}
       <div className="grid grid-cols-[2rem_1fr_1fr] items-center gap-y-0.5">
         {rows.map((r) => (

@@ -67,12 +67,18 @@ class FakeAudioContext {
   state = "running";
   destination = {};
   oscillatorCount = 0;
+  limiter: { curve: Float32Array | null; oversample: string; connect: (target: unknown) => unknown } | null = null;
   constructor() { FakeAudioContext.latest = this; }
   createOscillator() {
     this.oscillatorCount++;
     return { type: "sine", frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (target: unknown) => target, start() {}, stop() {} };
   }
   createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (target: unknown) => target }; }
+  createDynamicsCompressor() { return { threshold: { value: 0 }, knee: { value: 0 }, ratio: { value: 0 }, attack: { value: 0 }, release: { value: 0 }, connect: (target: unknown) => target }; }
+  createWaveShaper() {
+    this.limiter = { curve: null, oversample: "none", connect: (target: unknown) => target };
+    return this.limiter;
+  }
   createBuffer(_channels: number, length: number) { return { getChannelData: () => new Float32Array(length) }; }
   createBufferSource() { return { buffer: null, connect: (target: unknown) => target, start() {} }; }
   createBiquadFilter() { return { type: "bandpass", frequency: { value: 0 }, connect: (target: unknown) => target }; }
@@ -86,6 +92,8 @@ for (const name of SOUND_NAMES) {
   sound.previewSound(name);
   check(`sound synthesis runs for ${name}`, (FakeAudioContext.latest?.oscillatorCount ?? 0) > before);
 }
+const limiter = FakeAudioContext.latest?.limiter;
+check("shared output has a bounded oversampled limiter", !!limiter?.curve && limiter.oversample === "2x" && Array.from(limiter.curve).every((sample) => Math.abs(sample) <= 0.851));
 const beforeMuted = FakeAudioContext.latest?.oscillatorCount ?? 0;
 sound.configureSound({ ...DEFAULT_SETTINGS, sound: false });
 sound.playSound("move");

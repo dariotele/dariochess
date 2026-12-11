@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { acceptGameSnapshot } from "../src/lib/online-sync";
+const game = (moves: string[], sequence: number, status = "active") => ({ moves, sequence, status });
+assert(acceptGameSnapshot(null, game([], 1)));
+assert(!acceptGameSnapshot(game(["e4", "e5"], 2), game(["e4"], 3)), "newer request cannot replace newer ply with old ply");
+assert(!acceptGameSnapshot(game(["e4"], 5), game(["e4"], 4)), "late response to an earlier request is rejected");
+assert(acceptGameSnapshot(game(["e4"], 5), game(["e4", "e5"], 4)), "earlier request can carry a genuinely newer ply");
+assert(!acceptGameSnapshot(game(["e4"], 5, "finished"), game(["e4"], 6)), "finished game cannot return to active");
+assert(acceptGameSnapshot(game(["e4"], 5), game(["e4"], 6, "finished")));
+console.log("Online snapshot ordering: 6 assertions passed");

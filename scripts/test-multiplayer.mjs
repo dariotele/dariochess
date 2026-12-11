@@ -125,6 +125,44 @@ await B.req("POST", `/api/games/${id3}/join`);
 r = await B.req("POST", `/api/games/${id3}/action`, { type: "resign" });
 ok("resign ends game, opponent wins", r.body.result === "0-1" && r.body.termination === "resignation");
 
+// Two requests for the same ply race on the database row lock.
+r = await A.req("POST", "/api/games", { base: 60, inc: 1, color: "w" });
+const concurrentId = r.body.id;
+await B.req("POST", `/api/games/${concurrentId}/join`);
+const simultaneous = await Promise.all([
+  A.req("POST", `/api/games/${concurrentId}/move`, { from: "e2", to: "e4", ply: 0 }),
+  A.req("POST", `/api/games/${concurrentId}/move`, { from: "d2", to: "d4", ply: 0 }),
+]);
+ok("simultaneous moves: exactly one committed", simultaneous.filter(x => x.status === 200).length === 1 && simultaneous.filter(x => x.status === 409).length === 1);
+r = await B.req("GET", `/api/games/${concurrentId}`);
+ok("reconnect reads one authoritative move", r.body.moves?.length === 1 && r.body.turn === "b");
+const committedMove = r.body.moves?.[0];
+r = await A.req("POST", `/api/games/${concurrentId}/move`, { from: "e2", to: "e4", ply: 0 });
+ok("duplicate replay cannot create a second move", r.status === 409);
+r = await B.req("GET", `/api/games/${concurrentId}`);
+ok("duplicate replay leaves position intact", r.body.moves?.length === 1 && r.body.moves[0] === committedMove);
+
+// Two games expire concurrently; only the late POST settles each game.
+const lateIds = [];
+for (let i = 0; i < 2; i++) {
+  r = await A.req("POST", "/api/games", { base: 15, inc: 0, color: "w" });
+  const gid = r.body.id;
+  await B.req("POST", `/api/games/${gid}/join`);
+  await A.req("POST", `/api/games/${gid}/move`, { from: "e2", to: "e4", ply: 0 });
+  await B.req("POST", `/api/games/${gid}/move`, { from: "e7", to: "e5", ply: 1 });
+  lateIds.push(gid);
+}
+console.log("   waiting 16s to test late POST settlement…");
+await sleep(16000);
+r = await A.req("POST", `/api/games/${lateIds[0]}/move`, { from: "g1", to: "f3", ply: 2 });
+ok("late move rejected", r.status === 409);
+r = await B.req("GET", `/api/games/${lateIds[0]}`);
+ok("late-move timeout committed rather than rolled back", r.body.status === "finished" && r.body.termination === "timeout" && r.body.moves.length === 2);
+r = await A.req("POST", `/api/games/${lateIds[1]}/action`, { type: "resign" });
+ok("action after flag rejected", r.status === 409);
+r = await B.req("GET", `/api/games/${lateIds[1]}`);
+ok("action timeout committed rather than rolled back", r.body.status === "finished" && r.body.termination === "timeout");
+
 // Timeout (15s control)
 r = await A.req("POST", "/api/games", { base: 15, inc: 0, color: "w" });
 const id4 = r.body.id;

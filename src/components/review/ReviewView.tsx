@@ -166,7 +166,7 @@ export function ReviewView({ records, white, black, result, termination, cached,
   return (
     <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0">
-        <div className="mx-auto w-full min-w-[280px] max-w-[min(100%,calc(100vh-9rem))]">
+        <div className="mx-auto w-full min-w-0 max-w-[min(100%,calc(100dvh-9rem))]">
           <div className="mb-1 flex items-center justify-between px-1 text-sm font-bold">
             <span>{flipped ? white : black}</span>
             {review && <span className="text-xs text-muted">{flipped ? review.accuracy.w : review.accuracy.b}% accuracy</span>}
@@ -198,7 +198,7 @@ export function ReviewView({ records, white, black, result, termination, cached,
         </div>
       </div>
 
-      <aside className="card flex flex-col gap-3 p-3 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+      <aside className="card flex flex-col gap-3 p-3 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-lg font-extrabold">Game Review</h2>
           <span className="text-xs font-bold text-muted">

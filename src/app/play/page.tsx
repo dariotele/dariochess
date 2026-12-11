@@ -33,6 +33,8 @@ export default function PlayPage() {
   ];
 
   const start = () => {
+    // Starting a new game replaces the setup form; do not retain its scrolled position.
+    window.scrollTo({ top: 0, behavior: "instant" });
     const pc: Color = color === "random" ? (Math.random() < 0.5 ? "w" : "b") : color;
     setGameKey((k) => k + 1);
     setConfig({ mode: mode as "local" | "computer", tc, playerColor: mode === "local" ? "w" : pc, level, localPresentationMode });

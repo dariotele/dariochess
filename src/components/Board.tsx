@@ -1,6 +1,7 @@
 "use client";
 
-import { Chess, type Move } from "chess.js";
+import { Chess } from "chess.js";
+import { premoveTargets, type PremoveTarget } from "@/lib/premove";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnnotationLayer, AnnotationToolbar } from "@/components/AnnotationLayer";
 import {
@@ -33,8 +34,14 @@ export interface BoardBadge {
 interface Props {
   fen: string;
   orientation: Color;
+  /** Rotate black pieces toward the player seated opposite the screen. */
+  faceBlackPieces?: boolean;
   /** Which side the user may move. */
   movable: Color | "both" | null;
+  /** Online-only local queue while the opponent is thinking. */
+  premoveColor?: Color | null;
+  queuedPremove?: { from: string; to: string } | null;
+  onPremove?: (from: string, to: string, promotion?: "q" | "r" | "b" | "n") => void;
   lastMove?: { from: string; to: string } | null;
   onMove?: (from: string, to: string, promotion?: "q" | "r" | "b" | "n") => void;
   onIllegalMove?: () => void;
@@ -87,7 +94,7 @@ function parseFen(fen: string): Record<string, string> {
   return out;
 }
 
-export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMove, arrows, badge, animate = true, annotations: annotate = true }: Props) {
+export function Board({ fen, orientation, faceBlackPieces = false, movable, premoveColor, queuedPremove, onPremove, lastMove, onMove, onIllegalMove, arrows, badge, animate = true, annotations: annotate = true }: Props) {
   const { settings } = useSettings();
   const theme = settings.highContrast
     ? BOARD_THEMES.highContrast
@@ -100,7 +107,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMo
   const [keyboardSquare, setKeyboardSquare] = useState("e2");
   const [drag, setDrag] = useState<{ from: string; x: number; y: number; active: boolean; sx: number; sy: number; wasSelected: boolean } | null>(null);
   const [promo, setPromo] = useState<{ from: string; to: string; color: Color } | null>(null);
-  const [confirmMove, setConfirmMove] = useState<{ from: string; to: string; promotion?: "q" | "r" | "b" | "n" } | null>(null);
+  const [confirmMove, setConfirmMove] = useState<{ from: string; to: string; promotion?: "q" | "r" | "b" | "n"; isPremove: boolean } | null>(null);
   const [selFen, setSelFen] = useState(fen);
   // User annotations (purely visual - never part of the chess position)
   const [ann, setAnn] = useState<Annotations>(EMPTY_ANNOTATIONS);
@@ -139,10 +146,12 @@ export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMo
     }
   }, [fen]);
   const turn = chess?.turn() ?? "w";
-  const canMoveNow = !!chess && !!movable && !promo && !confirmMove && (movable === "both" || movable === turn);
+  const isPremove = !!premoveColor && premoveColor !== turn && !!onPremove;
+  const canMoveNow = !!chess && !promo && !confirmMove && (isPremove || (!!movable && (movable === "both" || movable === turn)));
 
   const legal = useMemo(() => {
-    const map = new Map<string, Move[]>();
+    if (isPremove && premoveColor && canMoveNow) return premoveTargets(pieces, premoveColor);
+    const map = new Map<string, PremoveTarget[]>();
     if (!chess || !canMoveNow) return map;
     for (const m of chess.moves({ verbose: true })) {
       const arr = map.get(m.from) ?? [];
@@ -150,7 +159,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMo
       map.set(m.from, arr);
     }
     return map;
-  }, [chess, canMoveNow]);
+  }, [chess, canMoveNow, isPremove, premoveColor, pieces]);
 
   const checkSquare = useMemo(() => {
     if (!settings.checkHighlight || !chess || !chess.inCheck()) return null;
@@ -175,10 +184,11 @@ export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMo
   const requestMove = useCallback(
     (from: string, to: string, promotion?: "q" | "r" | "b" | "n") => {
       setSelected(null);
-      if (settings.moveConfirmation) setConfirmMove({ from, to, promotion });
+      if (settings.moveConfirmation) setConfirmMove({ from, to, promotion, isPremove });
+      else if (isPremove) onPremove?.(from, to, promotion);
       else onMove?.(from, to, promotion);
     },
-    [onMove, settings.moveConfirmation],
+    [onMove, onPremove, isPremove, settings.moveConfirmation],
   );
 
   const attempt = useCallback(
@@ -193,7 +203,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMo
           const promotion = settings.autoPromotion === "queen" ? "q" : settings.autoPromotion === "rook" ? "r" : settings.autoPromotion === "bishop" ? "b" : "n";
           requestMove(from, to, promotion);
         } else {
-          setPromo({ from, to, color: turn });
+          setPromo({ from, to, color: isPremove ? premoveColor! : turn });
           setSelected(null);
         }
         return true;
@@ -201,14 +211,14 @@ export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMo
       requestMove(from, to);
       return true;
     },
-    [legal, onIllegalMove, requestMove, settings.autoPromotion, turn],
+    [legal, onIllegalMove, requestMove, settings.autoPromotion, turn, isPremove, premoveColor],
   );
 
   const ownPiece = (sq: string) => {
     const p = pieces[sq];
     if (!p || !canMoveNow) return false;
     const c: Color = p === p.toUpperCase() ? "w" : "b";
-    return c === turn && (movable === "both" || movable === c);
+    return isPremove ? c === premoveColor : c === turn && (movable === "both" || movable === c);
   };
 
   /** Pointer position in board units (0..8) in display orientation. */
@@ -391,6 +401,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMo
       const piece = pieces[sq];
       const isLast = settings.lastMoveHighlight && lastMove && (lastMove.from === sq || lastMove.to === sq);
       const isSel = settings.selectedHighlight && selected === sq;
+      const isQueued = queuedPremove && (queuedPremove.from === sq || queuedPremove.to === sq);
       const target = targets.get(sq);
       const hiddenByDrag = drag?.active && drag.from === sq;
       let slide: React.CSSProperties | undefined;
@@ -425,6 +436,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMo
           data-square={sq}
         >
           {isLast && <div className="absolute inset-0" style={{ background: settings.highContrast ? "rgba(255,220,0,.72)" : "rgba(255, 214, 0, 0.38)" }} />}
+          {isQueued && <div className="pointer-events-none absolute inset-0" data-premove-square={sq} style={{ background: "rgba(70, 145, 245, .48)" }} />}
           {isSel && <div className="absolute inset-0" style={{ background: settings.highContrast ? "rgba(0,255,125,.58)" : "rgba(255, 214, 0, 0.5)" }} />}
           {checkSquare === sq && (
             <div className="absolute inset-0" style={{ background: "radial-gradient(circle, rgba(255,0,0,0.85) 0%, rgba(231,0,0,0.5) 40%, rgba(169,0,0,0) 72%)" }} />
@@ -437,7 +449,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMo
               alt=""
               draggable={false}
               className={`absolute inset-0 h-full w-full select-none ${slideClass}`}
-              style={{ ...slide, opacity: hiddenByDrag ? 0.3 : 1, pointerEvents: "none", filter: PIECE_SET_FILTERS[settings.pieceSet] }}
+              style={{ ...slide, opacity: hiddenByDrag ? 0.3 : 1, pointerEvents: "none", filter: PIECE_SET_FILTERS[settings.pieceSet], rotate: faceBlackPieces && piece === piece.toLowerCase() ? "180deg" : undefined }}
             />
           )}
           {target !== undefined && <div className="pointer-events-none absolute" style={targetStyle} />}
@@ -541,7 +553,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMo
                   }}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={pieceAssetPath(settings.pieceSet, promo.color, p)} alt="" className="h-full w-full" draggable={false} style={{ filter: PIECE_SET_FILTERS[settings.pieceSet] }} />
+                  <img src={pieceAssetPath(settings.pieceSet, promo.color, p)} alt="" className="h-full w-full" draggable={false} style={{ filter: PIECE_SET_FILTERS[settings.pieceSet], rotate: faceBlackPieces && promo.color === "b" ? "180deg" : undefined }} />
                 </button>
               ))}
             </div>
@@ -558,7 +570,8 @@ export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMo
                   onClick={() => {
                     const move = confirmMove;
                     setConfirmMove(null);
-                    onMove?.(move.from, move.to, move.promotion);
+                    if (move.isPremove) onPremove?.(move.from, move.to, move.promotion);
+                  else onMove?.(move.from, move.to, move.promotion);
                   }}
                 >
                   Confirm move
@@ -582,7 +595,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMo
             height: boardPixelSize / 8,
             left: drag.x,
             top: drag.y,
-            transform: "translate(-50%, -60%) scale(1.15)",
+            transform: `translate(-50%, -60%) scale(1.15)${faceBlackPieces && pieces[drag.from] === pieces[drag.from].toLowerCase() ? " rotate(180deg)" : ""}`,
             filter: PIECE_SET_FILTERS[settings.pieceSet],
           }}
         />
