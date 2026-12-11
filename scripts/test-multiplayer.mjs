@@ -15,6 +15,17 @@ class Client {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tag = Date.now().toString(36).slice(-5);
 const A = new Client(), B = new Client(), C = new Client();
+const soundNames = ["move", "capture", "check", "mate", "castle", "promotion", "start", "end", "illegal", "draw", "resign", "button"];
+const accountSettings = {
+  theme: "light", boardTheme: "wooden", pieceSet: "elegant", sound: true, soundVolume: 0.55, soundTheme: "soft",
+  soundEffects: Object.fromEntries(soundNames.map((name) => [name, { enabled: true, volume: 0.72 }])),
+  animations: true, animationSpeed: 220, orientation: "black", coordinates: false, highlightMoves: true,
+  boardColors: { light: "#f3e0be", dark: "#82563a", background: "#151515", border: "#b78c55" },
+  boardSize: 90, boardBorder: false, lastMoveHighlight: false, selectedHighlight: true, checkHighlight: true,
+  legalMoveStyle: "rings", moveConfirmation: false, autoPromotion: "queen", localPresentationMode: "two-sided",
+  computerDifficulty: 4, compactInterface: true, highContrast: false, reducedMotion: true, clearIndicators: true,
+  largeControls: true, screenReaderAnnouncements: false,
+};
 
 let r = await A.req("POST", "/api/auth/register", { username: `alice_${tag}`, email: `a_${tag}@x.com`, password: "password123" });
 ok("register alice", r.status === 201);
@@ -30,6 +41,16 @@ r = await B.req("POST", "/api/auth/login", { identifier: `b_${tag}@x.com`, passw
 ok("login by email", r.status === 200);
 r = await A.req("GET", "/api/auth/me");
 ok("session cookie works", r.body.user?.username === `alice_${tag}`);
+r = await new Client().req("GET", "/api/settings");
+ok("account settings API requires the existing cookie session", r.status === 401);
+r = await A.req("GET", "/api/settings");
+ok("new account starts without a saved settings row", r.status === 200 && r.body.settings === null);
+r = await A.req("PUT", "/api/settings", { settings: accountSettings });
+ok("validated complete settings document persists for account", r.status === 200 && r.body.saved === true);
+r = await A.req("GET", "/api/settings");
+ok("account settings survive a server round-trip", r.status === 200 && r.body.settings?.pieceSet === "elegant" && r.body.settings?.localPresentationMode === "two-sided" && r.body.settings?.soundEffects?.move?.volume === 0.72);
+r = await A.req("PUT", "/api/settings", { settings: { ...accountSettings, soundVolume: 3 } });
+ok("invalid account settings are rejected by server validation", r.status === 400);
 
 r = await new Client().req("POST", "/api/games", { base: 300, inc: 3, color: "w" });
 ok("create game requires login", r.status === 401);

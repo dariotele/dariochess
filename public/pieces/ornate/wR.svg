@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+<title id="title">White Rook · Ornate</title>
+<defs><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff9e9"/><stop offset=".55" stop-color="#e7d6b2"/><stop offset="1" stop-color="#c4a66e"/></linearGradient></defs>
+<g >
+<path d="M13 13h9v8h5v-8h10v8h5v-8h9v16h-6v18H19V29h-6z M15 50h34v6H15z" fill="url(#body)" stroke="#48351d" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<g fill="none" stroke="#9c7536" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M16 25h32M21 31h22M22 47h20M17 52h30"/><path d="M23 34v10M41 34v10"/></g>
+</g>
+</svg>

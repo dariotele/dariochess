@@ -50,7 +50,9 @@ function EvalGraph({ review, partial, ply, onSelect }: { review: GameReview | nu
 
 export function ReviewView({ records, white, black, result, termination, cached, onAnalysisDone }: Props) {
   const getEngine = useEngineRef();
-  const [review, setReview] = useState<GameReview | null>(cached);
+  const [reviewState, setReviewState] = useState<{ source: GameReview | null; value: GameReview | null }>({ source: cached, value: cached });
+  const review = reviewState.source === cached ? reviewState.value : cached;
+  const setReview = useCallback((value: GameReview | null) => setReviewState({ source: cached, value }), [cached]);
   const [phase, setPhase] = useState<"idle" | "running" | "error">("idle");
   const [progress, setProgress] = useState({ done: 0, total: records.length + 1 });
   const [partial, setPartial] = useState<Score[]>([]);
@@ -60,10 +62,6 @@ export function ReviewView({ records, white, black, result, termination, cached,
   const [flipped, setFlipped] = useState(false);
   const [showArrow, setShowArrow] = useState(true);
   const abortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    setReview(cached);
-  }, [cached]);
 
   const fens = useMemo(() => [START_FEN, ...records.map((r) => r.fenAfter)], [records]);
   const fen = fens[ply] ?? START_FEN;
@@ -107,7 +105,7 @@ export function ReviewView({ records, white, black, result, termination, cached,
       setError((e as Error).message || "Analysis failed.");
       setPhase("error");
     }
-  }, [records, level, getEngine, onAnalysisDone]);
+  }, [records, level, getEngine, onAnalysisDone, setReview]);
 
   const cancel = () => {
     abortRef.current?.abort();

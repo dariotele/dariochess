@@ -16,7 +16,7 @@ import {
   type Annotations,
 } from "@/lib/annotations";
 import type { Color } from "@/lib/chess-utils";
-import { BOARD_THEMES, useSettings } from "@/lib/settings";
+import { BOARD_THEMES, PIECE_SET_FILTERS, pieceAssetPath, useSettings } from "@/lib/settings";
 
 export interface BoardArrow {
   from: string;
@@ -37,6 +37,7 @@ interface Props {
   movable: Color | "both" | null;
   lastMove?: { from: string; to: string } | null;
   onMove?: (from: string, to: string, promotion?: "q" | "r" | "b" | "n") => void;
+  onIllegalMove?: () => void;
   arrows?: BoardArrow[];
   badge?: BoardBadge | null;
   /** Slide the piece that just moved. */
@@ -86,15 +87,20 @@ function parseFen(fen: string): Record<string, string> {
   return out;
 }
 
-const pieceFile = (ch: string) => `${ch === ch.toUpperCase() ? "w" : "b"}${ch.toUpperCase()}`;
-
-export function Board({ fen, orientation, movable, lastMove, onMove, arrows, badge, animate = true, annotations: annotate = true }: Props) {
+export function Board({ fen, orientation, movable, lastMove, onMove, onIllegalMove, arrows, badge, animate = true, annotations: annotate = true }: Props) {
   const { settings } = useSettings();
-  const theme = BOARD_THEMES[settings.boardTheme];
+  const theme = settings.highContrast
+    ? BOARD_THEMES.highContrast
+    : settings.boardTheme === "custom"
+      ? settings.boardColors
+      : BOARD_THEMES[settings.boardTheme];
   const boardRef = useRef<HTMLDivElement>(null);
+  const [boardPixelSize, setBoardPixelSize] = useState(400);
   const [selected, setSelected] = useState<string | null>(null);
+  const [keyboardSquare, setKeyboardSquare] = useState("e2");
   const [drag, setDrag] = useState<{ from: string; x: number; y: number; active: boolean; sx: number; sy: number; wasSelected: boolean } | null>(null);
   const [promo, setPromo] = useState<{ from: string; to: string; color: Color } | null>(null);
+  const [confirmMove, setConfirmMove] = useState<{ from: string; to: string; promotion?: "q" | "r" | "b" | "n" } | null>(null);
   const [selFen, setSelFen] = useState(fen);
   // User annotations (purely visual - never part of the chess position)
   const [ann, setAnn] = useState<Annotations>(EMPTY_ANNOTATIONS);
@@ -107,6 +113,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
     setSelFen(fen);
     setSelected(null);
     setPromo(null);
+    setConfirmMove(null);
     setDrag(null);
     // annotations live until cleared or the position changes
     setAnn(EMPTY_ANNOTATIONS);
@@ -132,7 +139,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
     }
   }, [fen]);
   const turn = chess?.turn() ?? "w";
-  const canMoveNow = !!chess && !!movable && (movable === "both" || movable === turn);
+  const canMoveNow = !!chess && !!movable && !promo && !confirmMove && (movable === "both" || movable === turn);
 
   const legal = useMemo(() => {
     const map = new Map<string, Move[]>();
@@ -146,10 +153,10 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
   }, [chess, canMoveNow]);
 
   const checkSquare = useMemo(() => {
-    if (!chess || !chess.inCheck()) return null;
+    if (!settings.checkHighlight || !chess || !chess.inCheck()) return null;
     const king = turn === "w" ? "K" : "k";
     return Object.entries(pieces).find(([, p]) => p === king)?.[0] ?? null;
-  }, [chess, pieces, turn]);
+  }, [chess, pieces, settings.checkHighlight, turn]);
 
   const squareAt = useCallback(
     (clientX: number, clientY: number): string | null => {
@@ -165,20 +172,36 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
     [orientation],
   );
 
+  const requestMove = useCallback(
+    (from: string, to: string, promotion?: "q" | "r" | "b" | "n") => {
+      setSelected(null);
+      if (settings.moveConfirmation) setConfirmMove({ from, to, promotion });
+      else onMove?.(from, to, promotion);
+    },
+    [onMove, settings.moveConfirmation],
+  );
+
   const attempt = useCallback(
     (from: string, to: string) => {
       const options = (legal.get(from) ?? []).filter((m) => m.to === to);
-      if (options.length === 0) return false;
+      if (options.length === 0) {
+        onIllegalMove?.();
+        return false;
+      }
       if (options.some((m) => m.promotion)) {
-        setPromo({ from, to, color: turn });
-        setSelected(null);
+        if (settings.autoPromotion !== "ask") {
+          const promotion = settings.autoPromotion === "queen" ? "q" : settings.autoPromotion === "rook" ? "r" : settings.autoPromotion === "bishop" ? "b" : "n";
+          requestMove(from, to, promotion);
+        } else {
+          setPromo({ from, to, color: turn });
+          setSelected(null);
+        }
         return true;
       }
-      setSelected(null);
-      onMove?.(from, to);
+      requestMove(from, to);
       return true;
     },
-    [legal, onMove, turn],
+    [legal, onIllegalMove, requestMove, settings.autoPromotion, turn],
   );
 
   const ownPiece = (sq: string) => {
@@ -218,7 +241,9 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (promo) return;
+    if (promo || confirmMove) return;
+    const boardWidth = boardRef.current?.getBoundingClientRect().width;
+    if (boardWidth) setBoardPixelSize(boardWidth);
     // Right mouse button: annotations (never moves pieces)
     if (annotate && e.pointerType === "mouse" && e.button === 2) {
       if (drag || draw) return;
@@ -229,9 +254,13 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
     if (e.button > 0 || draw) return;
     const sq = squareAt(e.clientX, e.clientY);
     if (!sq) return;
-    if (selected && selected !== sq && (legal.get(selected) ?? []).some((m) => m.to === sq)) {
-      attempt(selected, sq);
-      return;
+    if (selected && selected !== sq) {
+      const isLegalTarget = (legal.get(selected) ?? []).some((m) => m.to === sq);
+      if (isLegalTarget) {
+        attempt(selected, sq);
+        return;
+      }
+      if (!ownPiece(sq)) onIllegalMove?.();
     }
     const prevSelected = selected;
     if (ownPiece(sq)) {
@@ -314,6 +343,38 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
     setDrag(null);
   };
 
+  const onBoardKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      setSelected(null);
+      setPromo(null);
+      setConfirmMove(null);
+      return;
+    }
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+      event.preventDefault();
+      const file = FILES.indexOf(keyboardSquare[0]);
+      const rank = Number(keyboardSquare[1]);
+      let col = orientation === "w" ? file : 7 - file;
+      let row = orientation === "w" ? 8 - rank : rank - 1;
+      if (event.key === "ArrowLeft") col--;
+      if (event.key === "ArrowRight") col++;
+      if (event.key === "ArrowUp") row--;
+      if (event.key === "ArrowDown") row++;
+      if (col >= 0 && col < 8 && row >= 0 && row < 8) {
+        const nextFile = orientation === "w" ? col : 7 - col;
+        const nextRank = orientation === "w" ? 8 - row : row + 1;
+        setKeyboardSquare(FILES[nextFile] + nextRank);
+      }
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (selected && (legal.get(selected) ?? []).some((m) => m.to === keyboardSquare)) attempt(selected, keyboardSquare);
+      else if (ownPiece(keyboardSquare)) setSelected(keyboardSquare);
+      else setSelected(null);
+    }
+  };
+
   const targets = useMemo(() => {
     const s = new Map<string, boolean>();
     if (selected && settings.highlightMoves) for (const m of legal.get(selected) ?? []) s.set(m.to, !!m.captured || m.flags.includes("e"));
@@ -328,24 +389,43 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
       const sq = FILES[file] + rank;
       const isLight = (file + rank) % 2 === 1;
       const piece = pieces[sq];
-      const isLast = lastMove && (lastMove.from === sq || lastMove.to === sq);
-      const isSel = selected === sq;
+      const isLast = settings.lastMoveHighlight && lastMove && (lastMove.from === sq || lastMove.to === sq);
+      const isSel = settings.selectedHighlight && selected === sq;
       const target = targets.get(sq);
       const hiddenByDrag = drag?.active && drag.from === sq;
       let slide: React.CSSProperties | undefined;
       let slideClass = "";
-      if (animate && settings.animations && lastMove && lastMove.to === sq && piece) {
+      if (animate && settings.animations && !settings.reducedMotion && lastMove && lastMove.to === sq && piece) {
         const ff = FILES.indexOf(lastMove.from[0]);
         const fr = parseInt(lastMove.from[1], 10);
         const dx = (orientation === "w" ? ff - file : file - ff) * 100;
         const dy = (orientation === "w" ? rank - fr : fr - rank) * 100;
-        slide = { "--dx": `${dx}%`, "--dy": `${dy}%` } as React.CSSProperties;
+        slide = { "--dx": `${dx}%`, "--dy": `${dy}%`, "--animation-speed": `${settings.animationSpeed}ms` } as React.CSSProperties;
         slideClass = "piece-slide";
       }
+      const squareName = piece
+        ? `${sq}, ${piece === piece.toUpperCase() ? "white" : "black"} ${({ p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" } as Record<string, string>)[piece.toLowerCase()]}`
+        : `${sq}, empty`;
+      const indicatorColor = settings.clearIndicators || settings.highContrast ? "#116329" : "rgba(0,0,0,.32)";
+      const targetStyle: React.CSSProperties | undefined = target === undefined
+        ? undefined
+        : target || settings.legalMoveStyle === "rings"
+          ? { border: `${target ? 5 : 3}px solid ${indicatorColor}`, boxSizing: "border-box", left: target ? "8%" : "30%", top: target ? "8%" : "30%", width: target ? "84%" : "40%", height: target ? "84%" : "40%", borderRadius: "9999px" }
+          : settings.legalMoveStyle === "glow"
+            ? { background: "rgba(31,130,68,.5)", boxShadow: "0 0 0 4px rgba(31,130,68,.25)", borderRadius: "9999px", width: "32%", height: "32%", left: "34%", top: "34%" }
+            : { background: indicatorColor, borderRadius: "9999px", width: "30%", height: "30%", left: "35%", top: "35%" };
       cells.push(
-        <div key={sq} className="relative" style={{ backgroundColor: isLight ? theme.light : theme.dark }} data-square={sq}>
-          {isLast && <div className="absolute inset-0" style={{ background: "rgba(255, 214, 0, 0.38)" }} />}
-          {isSel && <div className="absolute inset-0" style={{ background: "rgba(255, 214, 0, 0.5)" }} />}
+        <div
+          key={sq}
+          role="gridcell"
+          aria-label={squareName}
+          aria-selected={isSel}
+          className="relative"
+          style={{ backgroundColor: isLight ? theme.light : theme.dark }}
+          data-square={sq}
+        >
+          {isLast && <div className="absolute inset-0" style={{ background: settings.highContrast ? "rgba(255,220,0,.72)" : "rgba(255, 214, 0, 0.38)" }} />}
+          {isSel && <div className="absolute inset-0" style={{ background: settings.highContrast ? "rgba(0,255,125,.58)" : "rgba(255, 214, 0, 0.5)" }} />}
           {checkSquare === sq && (
             <div className="absolute inset-0" style={{ background: "radial-gradient(circle, rgba(255,0,0,0.85) 0%, rgba(231,0,0,0.5) 40%, rgba(169,0,0,0) 72%)" }} />
           )}
@@ -353,19 +433,14 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
             // eslint-disable-next-line @next/next/no-img-element
             <img
               key={slideClass ? `s-${fen}` : "p"}
-              src={`/pieces/${settings.pieceSet}/${pieceFile(piece)}.svg`}
+              src={pieceAssetPath(settings.pieceSet, piece === piece.toUpperCase() ? "w" : "b", piece)}
               alt=""
               draggable={false}
               className={`absolute inset-0 h-full w-full select-none ${slideClass}`}
-              style={{ ...slide, opacity: hiddenByDrag ? 0.3 : 1, pointerEvents: "none" }}
+              style={{ ...slide, opacity: hiddenByDrag ? 0.3 : 1, pointerEvents: "none", filter: PIECE_SET_FILTERS[settings.pieceSet] }}
             />
           )}
-          {target !== undefined &&
-            (target ? (
-              <div className="absolute inset-0 rounded-full border-[5px]" style={{ borderColor: "rgba(0,0,0,0.22)", margin: "2%" }} />
-            ) : (
-              <div className="absolute left-1/2 top-1/2 h-[30%] w-[30%] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ background: "rgba(0,0,0,0.22)" }} />
-            ))}
+          {target !== undefined && <div className="pointer-events-none absolute" style={targetStyle} />}
           {settings.coordinates && c === 0 && (
             <span className="pointer-events-none absolute left-[3%] top-[2%] text-[clamp(8px,1.7vw,13px)] font-bold leading-none" style={{ color: isLight ? theme.dark : theme.light }}>
               {rank}
@@ -398,18 +473,31 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
 
   const promoColumn = promo ? (orientation === "w" ? FILES.indexOf(promo.to[0]) : 7 - FILES.indexOf(promo.to[0])) : 0;
   const promoFromTop = promo ? (orientation === "w" ? promo.to[1] === "8" : promo.to[1] === "1") : true;
+  const liveText = lastMove
+    ? `Last move ${lastMove.from} to ${lastMove.to}. ${turn === "w" ? "White" : "Black"} to move.`
+    : `Starting position. ${turn === "w" ? "White" : "Black"} to move.`;
 
   return (
-    <div className="relative w-full select-none">
+    <div className="relative select-none" style={{ width: `${settings.boardSize}%`, marginInline: "auto", background: settings.boardColors.background }}>
       <div
         ref={boardRef}
-        className="relative grid aspect-square w-full touch-none grid-cols-8 grid-rows-8 overflow-hidden rounded-md shadow-xl"
+        role="grid"
+        aria-label={`Chess board, ${turn === "w" ? "White" : "Black"} to move`}
+        tabIndex={0}
+        onKeyDown={onBoardKeyDown}
+        className="relative grid aspect-square w-full touch-none grid-cols-8 grid-rows-8 overflow-hidden rounded-md shadow-xl outline-none focus-visible:ring-4 focus-visible:ring-accent"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
         onContextMenu={(e) => annotate && e.preventDefault()}
-        style={{ cursor: drag?.active ? "grabbing" : "default", WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
+        style={{
+          cursor: drag?.active ? "grabbing" : "default",
+          WebkitTouchCallout: "none",
+          WebkitUserSelect: "none",
+          border: settings.boardBorder ? `4px solid ${settings.boardColors.border}` : undefined,
+          backgroundColor: settings.boardColors.background,
+        }}
       >
         {cells}
         {arrows && arrows.length > 0 && (
@@ -449,31 +537,53 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
                   onClick={() => {
                     const { from, to } = promo;
                     setPromo(null);
-                    onMove?.(from, to, p);
+                    requestMove(from, to, p);
                   }}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/pieces/${settings.pieceSet}/${promo.color}${p.toUpperCase()}.svg`} alt="" className="h-full w-full" draggable={false} />
+                  <img src={pieceAssetPath(settings.pieceSet, promo.color, p)} alt="" className="h-full w-full" draggable={false} style={{ filter: PIECE_SET_FILTERS[settings.pieceSet] }} />
                 </button>
               ))}
             </div>
           </div>
         )}
+        {confirmMove && (
+          <div className="absolute inset-0 z-40 grid place-items-center bg-black/65 p-3" role="dialog" aria-modal="true" aria-label="Confirm move">
+            <div className="w-full max-w-xs rounded-xl border border-line bg-panel p-4 text-center shadow-2xl">
+              <p className="mb-3 font-bold">Play {confirmMove.from} to {confirmMove.to}{confirmMove.promotion ? ` = ${confirmMove.promotion.toUpperCase()}` : ""}?</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button className="btn btn-secondary" onClick={() => setConfirmMove(null)}>Cancel</button>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => {
+                    const move = confirmMove;
+                    setConfirmMove(null);
+                    onMove?.(move.from, move.to, move.promotion);
+                  }}
+                >
+                  Confirm move
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
+      {settings.screenReaderAnnouncements && <span className="sr-only" aria-live="polite">{liveText}</span>}
       {annotate && <AnnotationToolbar color={penColor} onColor={setPenColor} annotations={ann} onClear={() => setAnn(EMPTY_ANNOTATIONS)} />}
       {drag?.active && pieces[drag.from] && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={`/pieces/${settings.pieceSet}/${pieceFile(pieces[drag.from])}.svg`}
+          src={pieceAssetPath(settings.pieceSet, pieces[drag.from] === pieces[drag.from].toUpperCase() ? "w" : "b", pieces[drag.from])}
           alt=""
           draggable={false}
           className="pointer-events-none fixed z-50"
           style={{
-            width: (boardRef.current?.getBoundingClientRect().width ?? 400) / 8,
-            height: (boardRef.current?.getBoundingClientRect().width ?? 400) / 8,
+            width: boardPixelSize / 8,
+            height: boardPixelSize / 8,
             left: drag.x,
             top: drag.y,
             transform: "translate(-50%, -60%) scale(1.15)",
+            filter: PIECE_SET_FILTERS[settings.pieceSet],
           }}
         />
       )}

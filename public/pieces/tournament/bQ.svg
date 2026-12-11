@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+<title id="title">Black Queen · Tournament</title>
+<defs><linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4a5260"/><stop offset="1" stop-color="#171b23"/></linearGradient></defs>
+<g >
+<path d="M15 56h34v4H15z M18 52l-4-19 10 8 2-18 6 11 6-11 2 18 10-8-4 19z" fill="url(#body)" stroke="#f5f3ec" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<g fill="none" stroke="#d8bd82" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M16 37 23 42l2-13 7 10 7-10 2 13 7-5M20 51h24"/><circle cx="14" cy="32" r="1.8"/><circle cx="26" cy="21" r="1.8"/><circle cx="32" cy="31" r="1.8"/><circle cx="38" cy="21" r="1.8"/><circle cx="50" cy="32" r="1.8"/></g>
+</g>
+</svg>

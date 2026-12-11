@@ -2,7 +2,7 @@
 
 import type { Color, PieceSymbol } from "@/lib/chess-utils";
 import { formatClock } from "@/lib/chess-utils";
-import { useSettings } from "@/lib/settings";
+import { PIECE_SET_FILTERS, pieceAssetPath, useSettings } from "@/lib/settings";
 
 export function Captured({ pieces, by, adv }: { pieces: PieceSymbol[]; by: Color; adv: number }) {
   const { settings } = useSettings();
@@ -12,7 +12,7 @@ export function Captured({ pieces, by, adv }: { pieces: PieceSymbol[]; by: Color
       <div className="flex">
         {pieces.map((p, i) => (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={i} src={`/pieces/${settings.pieceSet}/${color}${p.toUpperCase()}.svg`} alt="" className="-mr-1.5 h-5 w-5 first:ml-0" draggable={false} />
+          <img key={i} src={pieceAssetPath(settings.pieceSet, color, p)} alt="" className="-mr-1.5 h-5 w-5 first:ml-0" draggable={false} style={{ filter: PIECE_SET_FILTERS[settings.pieceSet] }} />
         ))}
       </div>
       {adv > 0 && <span className="ml-3 text-xs font-bold text-muted">+{adv}</span>}

@@ -18,6 +18,9 @@ export function EvalBar({ score, orientation = "w", loading = false }: { score: 
       style={{ background: "#403d39" }}
       role="meter"
       aria-label="Evaluation"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(whitePct)}
       aria-valuetext={score ? (whiteAhead ? "White" : "Black") + " " + label : "Evaluating"}
     >
       <div

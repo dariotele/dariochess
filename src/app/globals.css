@@ -126,8 +126,70 @@ body {
   }
 }
 .piece-slide {
-  animation: slide-piece 0.16s ease-out;
+  animation: slide-piece var(--animation-speed, 180ms) ease-out;
   z-index: 5;
+}
+
+@keyframes perspective-turn {
+  0% { opacity: .72; transform: perspective(900px) rotateY(-14deg) scale(.985); }
+  45% { opacity: .9; transform: perspective(900px) rotateY(8deg) scale(.99); }
+  100% { opacity: 1; transform: perspective(900px) rotateY(0deg) scale(1); }
+}
+.board-flip-animate {
+  animation: perspective-turn 380ms cubic-bezier(.2,.8,.2,1) both;
+  transform-origin: center;
+}
+.two-sided-rotate {
+  transform: rotate(180deg);
+  transform-origin: center;
+}
+.two-sided-player {
+  min-width: 0;
+}
+.two-sided-shared-board {
+  flex-shrink: 0;
+}
+@media (orientation: landscape) and (max-height: 760px) {
+  .two-sided-player {
+    padding-top: .35rem;
+    padding-bottom: .35rem;
+  }
+  .two-sided-shared-board {
+    max-height: 48vh;
+  }
+}
+
+:where(button, a[href], input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 75%, white);
+  outline-offset: 2px;
+}
+
+html[data-high-contrast="true"] {
+  --border: #fff;
+  --muted: #e5e5e5;
+}
+html[data-high-contrast="true"] .card,
+html[data-high-contrast="true"] .btn-secondary {
+  border-width: 2px;
+}
+html[data-large-controls="true"] .btn {
+  min-height: 3rem;
+  padding-top: .8rem;
+  padding-bottom: .8rem;
+}
+html[data-compact-interface="true"] main {
+  padding-top: .5rem;
+}
+html[data-compact-interface="true"] .card {
+  border-radius: .65rem;
+}
+html[data-reduced-motion="true"] *,
+html[data-reduced-motion="true"] *::before,
+html[data-reduced-motion="true"] *::after {
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: .01ms !important;
 }
 @keyframes fade-up {
   from {
@@ -171,7 +233,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .piece-slide,
   .fade-up,
-  .pop {
+  .pop,
+  .board-flip-animate {
     animation: none;
   }
 }

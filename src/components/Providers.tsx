@@ -6,8 +6,8 @@ import { SettingsProvider } from "@/lib/settings";
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
-    <SettingsProvider>
-      <AuthProvider>{children}</AuthProvider>
-    </SettingsProvider>
+    <AuthProvider>
+      <SettingsProvider>{children}</SettingsProvider>
+    </AuthProvider>
   );
 }

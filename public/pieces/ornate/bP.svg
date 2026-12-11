@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+<title id="title">Black Pawn · Ornate</title>
+<defs><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#4e4a4b"/><stop offset=".55" stop-color="#292629"/><stop offset="1" stop-color="#111114"/></linearGradient></defs>
+<g >
+<path d="M14 57h36l2 3H12z M18 53h28l-3-9q-7-2-9-8 10-5 10-13 0-10-12-10T20 23q0 8 10 13-2 6-9 8z" fill="url(#body)" stroke="#e7d4a6" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<g fill="none" stroke="#dfbf79" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M25 42c3 2 11 2 14 0M22 49h20M18 54h28"/><circle cx="32" cy="23" r="3.5"/></g>
+</g>
+</svg>

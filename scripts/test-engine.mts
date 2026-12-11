@@ -5,6 +5,7 @@
  */
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Chess } from "chess.js";
 
@@ -21,6 +22,18 @@ class NodeWorker {
   terminate() { this.proc.kill(); }
 }
 (globalThis as unknown as { Worker: unknown }).Worker = NodeWorker;
+
+// Browser asset URLs are root-relative. Map those requests to the committed public files in this Node integration test.
+const nativeFetch = globalThis.fetch.bind(globalThis);
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (url.startsWith("/stockfish/")) {
+    const bytes = readFileSync(resolve("public", url.slice(1)));
+    const contentType = url.endsWith(".wasm") ? "application/wasm" : "application/javascript";
+    return new Response(bytes, { status: 200, headers: { "Content-Type": contentType } });
+  }
+  return nativeFetch(input, init);
+}) as typeof fetch;
 
 const { StockfishEngine, formatScore } = await import("../src/lib/engine");
 const { detectGameEnd, replay, parsePgn, buildPgn } = await import("../src/lib/chess-utils");

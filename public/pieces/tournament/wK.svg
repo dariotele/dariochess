@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+<title id="title">White King · Tournament</title>
+<defs><linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fffefa"/><stop offset="1" stop-color="#e8e6df"/></linearGradient></defs>
+<g >
+<path d="M15 56h34v4H15z M20 52l-3-21h11v-7h-7v-6h7v-9h8v9h7v6h-7v7h11l-3 21z" fill="url(#body)" stroke="#252a31" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<g fill="none" stroke="#a57a35" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M21 36h22M23 48h18M24 14h16M24 20h16"/><circle cx="32" cy="10" r="1.6"/></g>
+</g>
+</svg>

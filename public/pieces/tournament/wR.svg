@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+<title id="title">White Rook · Tournament</title>
+<defs><linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fffefa"/><stop offset="1" stop-color="#e8e6df"/></linearGradient></defs>
+<g >
+<path d="M15 14h7v8h5v-8h10v8h5v-8h7v15H15z M20 29h24l-3 19H23z M16 51h32v5H16z" fill="url(#body)" stroke="#252a31" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<g fill="none" stroke="#a57a35" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M17 24h30M23 31h18M22 47h20M17 52h30"/></g>
+</g>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+<title id="title">White King · Prism</title>
+<defs><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fffefa"/><stop offset=".52" stop-color="#dbe5f0"/><stop offset="1" stop-color="#8294aa"/></linearGradient><filter id="shadow" x="-.2" y="-.2" width="1.4" height="1.5"><feGaussianBlur in="SourceAlpha" stdDeviation="1.2"/><feOffset dy="1.4"/><feComponentTransfer><feFuncA type="linear" slope=".28"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<g filter="url(#shadow)">
+<path d="M14 55h36v5H14z M20 51l-3-20h11v-6h-7v-6h7v-8h8v8h7v6h-7v6h11l-3 20z" fill="url(#body)" stroke="#354256" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+<g fill="#b5d4f4" opacity=".7" stroke="#354256" stroke-width=".45" stroke-linejoin="round"><path d="M21 33h9v15h-6zM36 33h8l-2 15h-6z"/><path d="M23 20h7v5h-7z"/></g>
+</g>
+</svg>

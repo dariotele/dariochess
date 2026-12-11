@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+<title id="title">White King · Ornate</title>
+<defs><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff9e9"/><stop offset=".55" stop-color="#e7d6b2"/><stop offset="1" stop-color="#c4a66e"/></linearGradient></defs>
+<g >
+<path d="M13 57h38v3H13z M18 53l-2-22h12v-5h-8v-6h8v-9h8v9h8v6h-8v5h12l-2 22z" fill="url(#body)" stroke="#48351d" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<g fill="none" stroke="#9c7536" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M21 36h22M22 48h20M24 16h16M24 22h16"/><circle cx="32" cy="10" r="1.8"/></g>
+</g>
+</svg>

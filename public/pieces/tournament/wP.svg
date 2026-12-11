@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+<title id="title">White Pawn · Tournament</title>
+<defs><linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fffefa"/><stop offset="1" stop-color="#e8e6df"/></linearGradient></defs>
+<g >
+<path d="M15 57h34v4H15z M19 53h26v3H19z M23 49l-2-13c-5-3-7-7-7-12 0-9 8-16 18-16s18 7 18 16c0 5-2 9-7 12l-2 13z" fill="url(#body)" stroke="#252a31" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<g fill="none" stroke="#a57a35" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M18 36c3 2 8 3 14 3s11-1 14-3"/><path d="M21 49h22M19 53h26"/></g>
+</g>
+</svg>

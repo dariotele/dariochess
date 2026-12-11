@@ -29,15 +29,16 @@ export function OnlineGame({ id }: { id: string }) {
   const [modal, setModal] = useState<"resign" | "result" | null>(null);
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [serverOffset, setServerOffset] = useState(0);
   const [savedId, setSavedId] = useState<string | null>(null);
-  const offsetRef = useRef(0);
   const joinTried = useRef(false);
   const prevLen = useRef<number | null>(null);
+  const startSoundPlayed = useRef<string | null>(null);
   const shownResult = useRef(false);
   const busy = useRef(false);
 
   const applyView = useCallback((v: GameView) => {
-    offsetRef.current = v.serverNow - Date.now();
+    setServerOffset(v.serverNow - Date.now());
     setGame(v);
     setOptimistic((o) => (o && v.moves.length >= o.length ? null : o));
     setOffline(false);
@@ -99,7 +100,7 @@ export function OnlineGame({ id }: { id: string }) {
     return () => clearInterval(t);
   }, []);
 
-  const moves = optimistic ?? game?.moves ?? [];
+  const moves = useMemo(() => optimistic ?? game?.moves ?? [], [game?.moves, optimistic]);
   const { records } = useMemo(() => {
     try {
       return replay(moves);
@@ -111,25 +112,33 @@ export function OnlineGame({ id }: { id: string }) {
   // Sounds on new moves
   useEffect(() => {
     if (!game) return;
+    if (game.status === "active" && startSoundPlayed.current !== id) {
+      startSoundPlayed.current = id;
+      playSound("start", { eventId: `online-start-${id}` });
+    }
     if (prevLen.current === null) {
       prevLen.current = records.length;
-      if (game.status === "active") playSound("start");
       return;
     }
     if (records.length > prevLen.current) {
       const last = records[records.length - 1];
       const over = game.status === "finished" && game.termination === "checkmate";
-      playSound(soundForMove({ san: last.san, captured: last.captured }, over));
+      playSound(soundForMove({ san: last.san, captured: last.captured }, over), { eventId: `online-move-${id}-${records.length}` });
     }
     prevLen.current = records.length;
-  }, [records, game]);
+  }, [id, records, game]);
 
   // Result modal
   useEffect(() => {
     if (game?.status === "finished" && !shownResult.current) {
       shownResult.current = true;
-      if (game.termination !== "checkmate") playSound("end");
+      if (game.termination !== "checkmate") {
+        const sound = game.termination === "resignation" ? "resign" : game.result === "1/2-1/2" ? "draw" : "end";
+        playSound(sound, { eventId: `online-end-${id}-${game.result}` });
+      }
       if (game.color) {
+        // The server's finished-game event must open the result dialog even when it arrives by polling.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setModal("result");
         api<{ id: string | null }>(`/api/saved?online=${id}`)
           .then((r) => setSavedId(r.id))
@@ -151,7 +160,7 @@ export function OnlineGame({ id }: { id: string }) {
     if (!game) return null;
     const base = c === "w" ? game.whiteTimeMs : game.blackTimeMs;
     if (game.status === "active" && !optimistic && game.moves.length >= 2 && game.lastMoveAt && game.turn === c) {
-      return Math.max(0, base - (now + offsetRef.current - game.lastMoveAt));
+      return Math.max(0, base - (now + serverOffset - game.lastMoveAt));
     }
     return Math.max(0, base);
   };
@@ -206,7 +215,7 @@ export function OnlineGame({ id }: { id: string }) {
     }
   };
 
-  const nav = (p: number) => setViewPly(p >= records.length ? null : Math.max(0, p));
+  const nav = useCallback((p: number) => setViewPly(p >= records.length ? null : Math.max(0, p)), [records.length]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
@@ -215,7 +224,7 @@ export function OnlineGame({ id }: { id: string }) {
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [nav, records.length, shownPly]);
 
   if (fatal)
     return (
@@ -294,6 +303,7 @@ export function OnlineGame({ id }: { id: string }) {
               movable={canMove ? myColor : null}
               lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
               onMove={(f, t, p) => void sendMove(f, t, p)}
+              onIllegalMove={() => playSound("illegal")}
               animate={!viewing}
             />
           </div>

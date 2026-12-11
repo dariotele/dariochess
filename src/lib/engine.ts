@@ -24,6 +24,8 @@ export interface AnalysisResult {
   lines: EngineLine[];
   bestMove: string | null;
   stopped: boolean;
+  /** Worker crash/load failure, when the engine recovered no legal result. */
+  error?: string;
 }
 
 export interface AnalyzeOptions {
@@ -39,6 +41,21 @@ export const ENGINE_PATH = "/stockfish/stockfish-19-lite-single.js";
 /** stockfish.js loads the .wasm that sits next to the script, with the same base name. */
 export const ENGINE_WASM_PATH = ENGINE_PATH.replace(/\.js$/, ".wasm");
 
+async function readPrefix(reader: ReadableStreamDefaultReader<Uint8Array>, maxBytes: number): Promise<Uint8Array> {
+  const prefix = new Uint8Array(maxBytes);
+  let length = 0;
+  while (length < maxBytes) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value?.length) continue;
+    const count = Math.min(value.length, maxBytes - length);
+    prefix.set(value.subarray(0, count), length);
+    length += count;
+    if (count < value.length) break;
+  }
+  return prefix.slice(0, length);
+}
+
 let assetsChecked: Promise<void> | null = null;
 
 /**
@@ -52,21 +69,33 @@ export function checkEngineAssets(): Promise<void> {
       [ENGINE_PATH, "engine script"],
       [ENGINE_WASM_PATH, "engine WASM binary"],
     ] as const) {
-      let res: Response;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15_000);
+      let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
       try {
-        res = await fetch(url, { credentials: "same-origin" });
-      } catch {
-        throw new Error(`Could not download the Stockfish ${kind} (${url}). Check your connection.`);
-      }
-      if (!res.ok) throw new Error(`Stockfish ${kind} not found: HTTP ${res.status} for ${url}. The engine files are missing from the deployment.`);
-      if (kind === "engine WASM binary") {
-        const reader = res.body?.getReader();
-        const head = reader ? (await reader.read()).value : new Uint8Array(await res.arrayBuffer());
+        const res = await fetch(url, { credentials: "same-origin", signal: controller.signal });
+        if (!res.ok) throw new Error(`Stockfish ${kind} not found: HTTP ${res.status} for ${url}. The engine files are missing from the deployment.`);
+        const contentType = res.headers.get("content-type") ?? "";
+        reader = res.body?.getReader() ?? null;
+        const prefixLength = kind === "engine WASM binary" ? 4 : 256;
+        const head = reader ? await readPrefix(reader, prefixLength) : new Uint8Array((await res.arrayBuffer()).slice(0, prefixLength));
+        if (!head?.length) throw new Error(`Stockfish ${kind} at ${url} is empty.`);
+        if (kind === "engine WASM binary") {
+          const validWasm = head[0] === 0x00 && head[1] === 0x61 && head[2] === 0x73 && head[3] === 0x6d;
+          if (!validWasm) throw new Error(`Stockfish ${kind} at ${url} is not a valid WebAssembly file.`);
+        } else {
+          const firstText = new TextDecoder().decode(head.slice(0, 256)).trimStart();
+          if (/text\/html/i.test(contentType) || /^(?:<!doctype\s+html|<html)/i.test(firstText)) {
+            throw new Error(`Stockfish ${kind} at ${url} returned HTML instead of JavaScript.`);
+          }
+        }
+      } catch (error) {
+        if (error instanceof Error && error.message.startsWith("Stockfish ")) throw error;
+        if (controller.signal.aborted) throw new Error(`Stockfish ${kind} request timed out (${url}).`);
+        throw new Error(`Could not download or read the Stockfish ${kind} (${url}). Check your connection.`);
+      } finally {
+        clearTimeout(timeout);
         void reader?.cancel().catch(() => {});
-        const ok = !!head && head[0] === 0x00 && head[1] === 0x61 && head[2] === 0x73 && head[3] === 0x6d;
-        if (!ok) throw new Error(`Stockfish ${kind} at ${url} is not a valid WebAssembly file.`);
-      } else {
-        void res.body?.cancel().catch(() => {});
       }
     }
   };
@@ -149,7 +178,8 @@ export class StockfishEngine {
               } else if (line === "readyok") {
                 settled = true;
                 if (timer) clearTimeout(timer);
-                w.onerror = () => this.failActive();
+                w.onerror = (error) => this.failActive(`Stockfish worker crashed (${error.message || "worker error"}).`);
+                w.onmessageerror = () => this.failActive("Stockfish worker sent an unreadable message.");
                 w.onmessage = (e2: MessageEvent) => this.onLine(String(e2.data));
                 resolve();
               }
@@ -167,8 +197,8 @@ export class StockfishEngine {
     return this.ready;
   }
 
-  /** The worker died mid-search: settle the running job so callers are not stuck waiting forever. */
-  private failActive() {
+  /** The worker died mid-search: settle the running job and let the next analyze() create a fresh worker. */
+  private failActive(message = "Stockfish worker stopped unexpectedly.") {
     const job = this.active;
     this.active = null;
     this.worker?.terminate();
@@ -178,11 +208,11 @@ export class StockfishEngine {
     this.skill = 20;
     if (job) {
       job.stopped = true;
-      job.resolve(this.build(job, null));
+      job.resolve({ ...this.build(job, null), error: message });
     }
-    for (const j of this.queue.splice(0)) {
-      j.stopped = true;
-      j.resolve(this.build(j, null));
+    for (const queued of this.queue.splice(0)) {
+      queued.stopped = true;
+      queued.resolve({ ...this.build(queued, null), error: message });
     }
   }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { StockfishEngine, type AnalysisResult, type Score } from "@/lib/engine";
 
 /** Lazily creates one Stockfish worker per component and terminates it on unmount. */
@@ -12,10 +12,10 @@ export function useEngineRef() {
       ref.current = null;
     };
   }, []);
-  return () => {
+  return useCallback(() => {
     if (!ref.current) ref.current = new StockfishEngine();
     return ref.current;
-  };
+  }, []);
 }
 
 /** Live evaluation of a FEN for the evaluation bar (real Stockfish output). */
@@ -37,7 +37,9 @@ export function useLiveEval(fen: string, enabled: boolean, depth = 12) {
     });
     h.promise
       .then((r) => {
-        if (!cancelled && !r.stopped && r.lines.length) setState({ fen, result: r, error: null });
+        if (cancelled) return;
+        if (r.error) setState({ fen, result: null, error: r.error });
+        else if (!r.stopped && r.lines.length) setState({ fen, result: r, error: null });
       })
       .catch((e: Error) => {
         if (!cancelled) setState({ fen, result: null, error: e.message });

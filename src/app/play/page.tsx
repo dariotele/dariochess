@@ -6,14 +6,20 @@ import { LEVELS, LocalGame, type LocalConfig } from "@/components/play/LocalGame
 import { OnlineLobby } from "@/components/play/OnlineLobby";
 import { TimeControlPicker } from "@/components/TimeControlPicker";
 import type { Color, TimeControl } from "@/lib/chess-utils";
+import { useSettings, type Settings } from "@/lib/settings";
 
 type Mode = "computer" | "local" | "online";
 
 export default function PlayPage() {
+  const { settings, update } = useSettings();
   const [mode, setMode] = useState<Mode>("computer");
   const [tc, setTc] = useState<TimeControl | null>({ base: 600, inc: 0 });
-  const [color, setColor] = useState<Color | "random">("w");
-  const [level, setLevel] = useState(3);
+  const [colorOverride, setColorOverride] = useState<Color | "random" | null>(null);
+  const color: Color | "random" = colorOverride ?? "w";
+  const [levelOverride, setLevelOverride] = useState<number | null>(null);
+  const level = levelOverride ?? settings.computerDifficulty;
+  const [presentationOverride, setPresentationOverride] = useState<Settings["localPresentationMode"] | null>(null);
+  const localPresentationMode = presentationOverride ?? settings.localPresentationMode;
   const [config, setConfig] = useState<LocalConfig | null>(null);
   const [gameKey, setGameKey] = useState(0);
 
@@ -29,7 +35,7 @@ export default function PlayPage() {
   const start = () => {
     const pc: Color = color === "random" ? (Math.random() < 0.5 ? "w" : "b") : color;
     setGameKey((k) => k + 1);
-    setConfig({ mode: mode as "local" | "computer", tc, playerColor: mode === "local" ? "w" : pc, level });
+    setConfig({ mode: mode as "local" | "computer", tc, playerColor: mode === "local" ? "w" : pc, level, localPresentationMode });
   };
 
   return (
@@ -66,7 +72,7 @@ export default function PlayPage() {
                   <h3 className="mb-2 text-lg font-extrabold">Difficulty</h3>
                   <div className="grid gap-2">
                     {LEVELS.map((l) => (
-                      <button key={l.id} onClick={() => setLevel(l.id)} className={`btn !justify-between ${level === l.id ? "btn-primary" : "btn-secondary"}`}>
+                      <button key={l.id} onClick={() => setLevelOverride(l.id)} className={`btn !justify-between ${level === l.id ? "btn-primary" : "btn-secondary"}`}>
                         <span>{l.name}</span>
                         <span className="text-xs opacity-80">Stockfish · skill {l.skill} · {l.elo}</span>
                       </button>
@@ -78,7 +84,7 @@ export default function PlayPage() {
                   <h3 className="mb-2 text-lg font-extrabold">Play as</h3>
                   <div className="grid grid-cols-3 gap-2">
                     {(["w", "random", "b"] as const).map((c) => (
-                      <button key={c} onClick={() => setColor(c)} className={`btn ${color === c ? "btn-primary" : "btn-secondary"}`}>
+                      <button key={c} onClick={() => setColorOverride(c)} className={`btn ${color === c ? "btn-primary" : "btn-secondary"}`}>
                         {c === "w" ? "White" : c === "b" ? "Black" : "Random"}
                       </button>
                     ))}
@@ -86,7 +92,31 @@ export default function PlayPage() {
                 </div>
               </>
             )}
-            {mode === "local" && <p className="text-sm text-muted">Two players share this device and take turns. Use <b className="text-fg">Flip board</b> if you want to swap sides.</p>}
+            {mode === "local" && (
+              <div>
+                <h3 className="mb-2 text-lg font-extrabold">Board presentation</h3>
+                <div className="grid gap-2">
+                  {([
+                    ["standard", "Standard", "Keep your preferred starting orientation; use manual flip if needed."],
+                    ["auto-turn", "Automatic turn-based flip", "After each committed move, the side to move is shown at the bottom."],
+                    ["two-sided", "Two-sided phone/tablet", "Black-facing controls at the top and White-facing controls at the bottom around one shared board."],
+                  ] as const).map(([value, label, description]) => (
+                    <button
+                      key={value}
+                      onClick={() => {
+                        setPresentationOverride(value);
+                        update({ localPresentationMode: value });
+                      }}
+                      aria-pressed={localPresentationMode === value}
+                      className={`rounded-lg border p-3 text-left transition-colors ${localPresentationMode === value ? "border-accent bg-accent/10" : "border-line bg-panel2 hover:border-accent"}`}
+                    >
+                      <span className="block font-bold">{label}</span>
+                      <span className="mt-1 block text-xs text-muted">{description}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <button className="btn btn-primary w-full !py-3 text-base" onClick={start}>Start game</button>
           </div>
         </div>

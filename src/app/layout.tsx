@@ -15,7 +15,7 @@ export const viewport: Viewport = {
   themeColor: "#161512",
 };
 
-const themeScript = `try{var s=JSON.parse(localStorage.getItem('gambit.settings.v1')||'null');var t=s&&s.theme||(window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='dark'}`;
+const themeScript = `try{var s=JSON.parse(localStorage.getItem('gambit.settings.v2')||localStorage.getItem('gambit.settings.v1')||'null');var t=s&&s.theme||(window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='dark'}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

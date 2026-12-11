@@ -2,18 +2,7 @@
 
 Play chess against **Stockfish**, on one device, or online against a friend — then get a full **Stockfish-powered Game Review** (evaluation bar, move classification, accuracy, best lines, opening names).
 
-> **Important — stack note.** The brief asked for React + Vite + Supabase. This project was built inside a fixed
-> **Next.js (App Router) + PostgreSQL + Drizzle** environment, so it uses that stack instead. Next.js is first-class on
-> Vercel, and Supabase can still be your database host (it *is* PostgreSQL — see [Supabase setup](#supabase-setup)).
-> What differs from the brief:
->
-> | Brief | What is implemented |
-> |---|---|
-> | Vite SPA | Next.js 16 App Router (React 19, TypeScript, Tailwind CSS 4) |
-> | Supabase Auth | Own email/username + password auth: scrypt-hashed passwords, random session tokens (only a SHA-256 hash is stored), `httpOnly` cookies |
-> | Supabase Realtime | Authoritative server + **1-second polling** with heartbeat (works on Vercel serverless, no websockets needed) |
-> | Supabase RLS | The browser never talks to the database. All reads/writes go through API routes that check the logged-in user. (RLS would not add protection here; if you later expose tables to a client SDK you must add RLS.) |
-> | Server-side move validation | ✅ chess.js replays the full game on the server for every move; clocks and results are computed on the server |
+> **Architecture.** This repository uses the Next.js App Router, React, TypeScript, chess.js, Stockfish workers, the existing custom cookie-session authentication, PostgreSQL and Drizzle. The settings/local-play update preserves that architecture; Supabase is optional as a PostgreSQL host only, not an authentication provider.
 
 ## Features
 
@@ -26,8 +15,11 @@ Play chess against **Stockfish**, on one device, or online against a friend — 
 - **Game Review**: every position analysed (MultiPV 2); each move classified **Brilliant / Great / Best / Excellent / Good / Book / Inaccuracy / Mistake / Missed win / Blunder**; per-colour accuracy; eval graph; vertical **evaluation bar** (pawn units, mate scores, smooth animation); best move arrow + best continuation; opening name + ECO code; Quick/Normal/Deep analysis; cancellable; results saved so they are not recomputed.
 - **History & PGN**: games saved to your account (or this browser for guests), import/export PGN, replay and review old games.
 - **Accounts & profile**: register/login/logout, rating, win/loss/draw stats.
-- **Settings**: dark/light theme, 5 board colours, 4 piece sets, sound, animations, coordinates, legal-move hints, preferred orientation.
-- **Sounds**: synthesised with Web Audio (move, capture, check, checkmate, start, end).
+- **Settings**: six responsive categories with search, live previews, per-category reset, and reset-all. Preferences persist in localStorage for guests and sync through the existing cookie session to the Drizzle/PostgreSQL `user_settings` table for accounts.
+- **Board and pieces**: eight built-in board palettes plus custom square/background/border colors; board size, border, coordinates, last/selected/check highlights, legal-move indicator styles, and animation speed. Seven piece-set choices use complete, scalable white/black SVG families.
+- **Sounds**: five original synthesized Web Audio themes (Classic, Modern, Soft, Arcade, Minimal), a master switch/volume, twelve individually switchable/level-adjustable effects, immediate previews, and duplicate-event protection.
+- **Local 2 Player**: Standard (default), automatic side-to-move flipping after committed moves, or a two-sided phone/tablet layout with opposing player-facing controls on one shared board. Undo/redo/reset preserve the full chess.js state.
+- **Computer play**: Stockfish searches immediately; the selected move is presented after a cancellable 1000 ms thinking interval with a visible status indicator.
 
 ### How Game Review classifies moves
 
@@ -62,18 +54,30 @@ Requirements: Node.js 20+ and a PostgreSQL database.
 ```bash
 npm install
 cp .env.example .env        # then edit DATABASE_URL
-npx drizzle-kit push        # creates the tables (drizzle.config.json reads the URL; edit it if yours differs)
+npx drizzle-kit push        # creates/updates tables, including user_settings
 npm run dev                 # http://localhost:3000
 ```
 
-> `drizzle.config.json` contains a local default URL (`postgresql://postgres:postgres@127.0.0.1:5432/app_db`). When pushing to a remote database, edit that `url` (don't commit real credentials) or temporarily export it.
+The settings update adds the Drizzle `user_settings` table. Run `DATABASE_URL="<your PostgreSQL URL>" DATABASE_SSL=true npx drizzle-kit push` (omit `DATABASE_SSL=true` for local Postgres) once before using account-level settings. Guest settings need no database. `drizzle.config.ts` reads the URL from the environment or `.env`; do not commit credentials.
 
 ### Tests
 
 ```bash
-npx tsx scripts/test-engine.mts
+npm run typecheck
+npm run lint
+npm test
+npm run build
 ```
-Runs chess-rule checks (castling, en passant, promotion, mate, stalemate, draws), loads the **same Stockfish WASM files the browser uses**, and checks UCI handshake, MultiPV, mate detection (`Qxf7#` → `M1`), White-perspective scores, caching, stop/cancel, skill levels, a full Game Review (fool's-mate game), PGN import/export, opening detection and review cancellation.
+
+`npm test` runs three executable suites: settings/localStorage migration and server-schema validation (including sound synthesis/muting/deduplication and SVG asset completeness), Local 2 Player presentation + exact 1000 ms delay + chess.js undo/redo state restoration, and the existing integration suite against the **same committed Stockfish JS/WASM assets used by the browser**. The engine suite checks UCI startup, returned legal moves, MultiPV, mate detection (`Qxf7#` → `M1`), score perspective, cache, stop/recovery, Game Review, PGN and openings.
+
+The multiplayer/API regression script (including authenticated settings persistence and invalid-payload checks) needs a running app and a configured PostgreSQL database:
+
+```bash
+npm run dev
+# in another terminal
+npm run test:multiplayer
+```
 
 ### Stockfish setup
 
@@ -92,20 +96,19 @@ The engine files are committed in `public/stockfish/` (`stockfish-19-lite-single
 
 No secret is ever sent to the browser, and there are no `NEXT_PUBLIC_*` variables.
 
-## Supabase setup
+## Supabase setup (optional PostgreSQL host)
 
-Supabase is used purely as a **hosted PostgreSQL**:
+Supabase can host the PostgreSQL database; the app continues to use its existing cookie-session authentication and server-side Drizzle queries.
 
 1. Create a project at <https://supabase.com>.
-2. *Project Settings → Database → Connection string* → copy the **Transaction pooler** URI (port 6543) and put your DB password in it.
-3. Locally run once from your machine to create the tables:
+2. In *Project Settings → Database → Connection string*, copy a PostgreSQL URI and set `DATABASE_URL`. For a managed connection that requires TLS, also set `DATABASE_SSL=true`.
+3. Apply the schema from this repository:
    ```bash
-   DATABASE_URL="<that uri>" DATABASE_SSL=true npx drizzle-kit push
+   DATABASE_URL="<your PostgreSQL URL>" DATABASE_SSL=true npx drizzle-kit push
    ```
-   (`drizzle.config.json` has a hard-coded local URL — change its `url` to your Supabase URI for this one command and **don't commit it**.)
-4. Add `DATABASE_URL` and `DATABASE_SSL=true` to Vercel (below).
+4. Add those same environment variables to your deployment.
 
-Because every query happens server-side, you do not need to enable Supabase Auth/Realtime/RLS for this app. If you use the Supabase dashboard's table editor, keep RLS **enabled** on these tables (the app connects as the database owner through the pooler and is unaffected).
+No Supabase Auth or Realtime SDK is used. The browser does not connect directly to the database; authenticated reads and writes go through the app's API routes.
 
 ## Deploy: GitHub → Vercel
 
@@ -126,13 +129,13 @@ git push -u origin main
 ## Project structure
 
 ```
-src/app            pages + API routes (/api/auth, /api/games, /api/saved, /api/users, /api/health)
+src/app            pages + API routes (/api/auth, /api/games, /api/saved, /api/settings, /api/users, /api/health)
 src/components     Board, EvalBar, MoveList, PlayerBar, play/*, review/*
-src/lib            engine.ts (Stockfish/UCI), review.ts (classification & accuracy), chess-utils.ts, openings.ts, sound.ts, settings.tsx
+src/lib            engine.ts (Stockfish/UCI), review.ts, chess-utils.ts, settings model/storage/context, sound.ts, local-game helpers
 src/server         auth.ts, games.ts (authoritative online game service)
-src/db             Drizzle schema
-public/stockfish   engine files    public/pieces   SVG piece sets (lichess; cburnett GPL-2+, merida/alpha/cardinal see lichess repo licences)
-scripts            test-engine.mts, build-openings.mjs, copy-stockfish.mjs
+src/db             Drizzle schema (including user_settings)
+public/stockfish   engine files    public/pieces   existing Lichess SVG families plus three additional complete piece families
+scripts            settings/local/engine tests, multiplayer + settings API regression, build-openings.mjs, copy-stockfish.mjs
 ```
 
 ## Known limitations

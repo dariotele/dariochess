@@ -7,6 +7,7 @@ import type { Color } from "@/lib/chess-utils";
 export function useClock(onFlag: (c: Color) => void) {
   const state = useRef({ w: 0, b: 0, running: null as Color | null, last: 0, enabled: false });
   const [times, setTimes] = useState({ w: 0, b: 0 });
+  const [enabled, setEnabled] = useState(false);
   const flagRef = useRef(onFlag);
   useEffect(() => {
     flagRef.current = onFlag;
@@ -38,6 +39,7 @@ export function useClock(onFlag: (c: Color) => void) {
   const reset = useCallback((ms: number | null) => {
     const s = state.current;
     s.enabled = ms !== null;
+    setEnabled(s.enabled);
     s.w = s.b = ms ?? 0;
     s.running = null;
     setTimes({ w: s.w, b: s.b });
@@ -58,5 +60,5 @@ export function useClock(onFlag: (c: Color) => void) {
     setTimes({ w: state.current.w, b: state.current.b });
   }, []);
 
-  return { times, enabled: state.current.enabled, reset, setRunning, add, tick };
+  return { times, enabled, reset, setRunning, add, tick };
 }
