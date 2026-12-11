@@ -174,7 +174,7 @@ export function ReviewView({ records, white, black, result, termination, cached,
             {review && <span className="text-xs text-muted">{flipped ? review.accuracy.w : review.accuracy.b}% accuracy</span>}
           </div>
           <div className="flex gap-2">
-            <EvalBar score={score} orientation={flipped ? "b" : "w"} loading={!score} />
+            <EvalBar score={score} orientation={flipped ? "b" : "w"} loading={!score && !live.error} />
             <div className="min-w-0 flex-1">
               <Board
                 fen={fen}

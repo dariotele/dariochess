@@ -1,7 +1,20 @@
 "use client";
 
 import { Chess, type Move } from "chess.js";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnnotationLayer, AnnotationToolbar } from "@/components/AnnotationLayer";
+import {
+  DEFAULT_ANN_COLOR,
+  EMPTY_ANNOTATIONS,
+  colorFromModifiers,
+  hitTestArrow,
+  removeArrowAt,
+  toggleArrow,
+  toggleSquare,
+  type AnnArrow,
+  type AnnColor,
+  type Annotations,
+} from "@/lib/annotations";
 import type { Color } from "@/lib/chess-utils";
 import { BOARD_THEMES, useSettings } from "@/lib/settings";
 
@@ -28,6 +41,29 @@ interface Props {
   badge?: BoardBadge | null;
   /** Slide the piece that just moved. */
   animate?: boolean;
+  /** Enable user-drawn arrows / square highlights (right-click drag, or long-press + drag on touch). Default: on. */
+  annotations?: boolean;
+}
+
+/** How long a finger must stay down before a touch starts drawing an annotation instead of moving a piece. */
+const LONG_PRESS_MS = 350;
+/** Finger travel (px) before the press counts as a piece drag / scroll rather than a long-press. */
+const LONG_PRESS_SLOP = 8;
+
+interface Draw {
+  from: string;
+  to: string;
+  color: AnnColor;
+  pointerId: number;
+}
+interface Pending {
+  pointerId: number;
+  sq: string;
+  sx: number;
+  sy: number;
+  color: AnnColor;
+  prevSelected: string | null;
+  timer: ReturnType<typeof setTimeout>;
 }
 
 const FILES = "abcdefgh";
@@ -52,7 +88,7 @@ function parseFen(fen: string): Record<string, string> {
 
 const pieceFile = (ch: string) => `${ch === ch.toUpperCase() ? "w" : "b"}${ch.toUpperCase()}`;
 
-export function Board({ fen, orientation, movable, lastMove, onMove, arrows, badge, animate = true }: Props) {
+export function Board({ fen, orientation, movable, lastMove, onMove, arrows, badge, animate = true, annotations: annotate = true }: Props) {
   const { settings } = useSettings();
   const theme = BOARD_THEMES[settings.boardTheme];
   const boardRef = useRef<HTMLDivElement>(null);
@@ -60,6 +96,11 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
   const [drag, setDrag] = useState<{ from: string; x: number; y: number; active: boolean; sx: number; sy: number; wasSelected: boolean } | null>(null);
   const [promo, setPromo] = useState<{ from: string; to: string; color: Color } | null>(null);
   const [selFen, setSelFen] = useState(fen);
+  // User annotations (purely visual - never part of the chess position)
+  const [ann, setAnn] = useState<Annotations>(EMPTY_ANNOTATIONS);
+  const [penColor, setPenColor] = useState<AnnColor>(DEFAULT_ANN_COLOR);
+  const [draw, setDraw] = useState<Draw | null>(null);
+  const pending = useRef<Pending | null>(null);
 
   // Reset transient UI state when the position changes (render-phase state adjustment)
   if (selFen !== fen) {
@@ -67,7 +108,20 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
     setSelected(null);
     setPromo(null);
     setDrag(null);
+    // annotations live until cleared or the position changes
+    setAnn(EMPTY_ANNOTATIONS);
+    setDraw(null);
   }
+
+  const cancelPending = useCallback(() => {
+    if (pending.current) clearTimeout(pending.current.timer);
+    pending.current = null;
+  }, []);
+  useEffect(() => cancelPending, [cancelPending]);
+  // position changed while a long-press was still arming
+  useEffect(() => {
+    cancelPending();
+  }, [fen, cancelPending]);
 
   const pieces = useMemo(() => parseFen(fen), [fen]);
   const chess = useMemo(() => {
@@ -134,14 +188,52 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
     return c === turn && (movable === "both" || movable === c);
   };
 
+  /** Pointer position in board units (0..8) in display orientation. */
+  const boardPoint = (clientX: number, clientY: number) => {
+    const rect = boardRef.current?.getBoundingClientRect();
+    if (!rect || !rect.width) return null;
+    return { x: ((clientX - rect.left) / rect.width) * 8, y: ((clientY - rect.top) / rect.height) * 8 };
+  };
+
+  const startDraw = (e: React.PointerEvent, sq: string, color: AnnColor) => {
+    setDraw({ from: sq, to: sq, color, pointerId: e.pointerId });
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* pointer already gone */
+    }
+  };
+
+  const finishDraw = (d: Draw, clientX: number, clientY: number) => {
+    const to = squareAt(clientX, clientY) ?? d.to;
+    if (to !== d.from) {
+      setAnn((a) => toggleArrow(a, { from: d.from, to, color: d.color } as AnnArrow));
+      return;
+    }
+    // No drag: a click on an existing arrow removes it, otherwise the square is highlighted.
+    const pt = boardPoint(clientX, clientY);
+    const hit = pt ? hitTestArrow(ann.arrows, pt, orientation) : -1;
+    if (hit >= 0) setAnn((a) => removeArrowAt(a, hit));
+    else setAnn((a) => toggleSquare(a, d.from, d.color));
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
-    if (promo || e.button > 0) return;
+    if (promo) return;
+    // Right mouse button: annotations (never moves pieces)
+    if (annotate && e.pointerType === "mouse" && e.button === 2) {
+      if (drag || draw) return;
+      const sq = squareAt(e.clientX, e.clientY);
+      if (sq) startDraw(e, sq, colorFromModifiers(e, penColor));
+      return;
+    }
+    if (e.button > 0 || draw) return;
     const sq = squareAt(e.clientX, e.clientY);
     if (!sq) return;
     if (selected && selected !== sq && (legal.get(selected) ?? []).some((m) => m.to === sq)) {
       attempt(selected, sq);
       return;
     }
+    const prevSelected = selected;
     if (ownPiece(sq)) {
       setDrag({ from: sq, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, active: false, wasSelected: selected === sq });
       setSelected(sq);
@@ -149,15 +241,60 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
     } else {
       setSelected(null);
     }
+    // Touch / pen: a long-press turns the gesture into an annotation, a quick tap or drag still moves pieces.
+    if (annotate && e.pointerType !== "mouse") {
+      cancelPending();
+      const pointerId = e.pointerId;
+      const color = colorFromModifiers(e, penColor);
+      const target = e.currentTarget as HTMLElement;
+      pending.current = {
+        pointerId,
+        sq,
+        sx: e.clientX,
+        sy: e.clientY,
+        color,
+        prevSelected,
+        timer: setTimeout(() => {
+          const p = pending.current;
+          pending.current = null;
+          if (!p) return;
+          setDrag(null);
+          setSelected(p.prevSelected);
+          setDraw({ from: p.sq, to: p.sq, color: p.color, pointerId: p.pointerId });
+          try {
+            target.setPointerCapture(p.pointerId);
+          } catch {
+            /* pointer already gone */
+          }
+          if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(12);
+        }, LONG_PRESS_MS),
+      };
+    }
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
+    const p = pending.current;
+    if (p && p.pointerId === e.pointerId && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > LONG_PRESS_SLOP) cancelPending();
+    if (draw) {
+      if (e.pointerId !== draw.pointerId) return;
+      const sq = squareAt(e.clientX, e.clientY);
+      if (sq && sq !== draw.to) setDraw({ ...draw, to: sq });
+      return;
+    }
     if (!drag) return;
     const moved = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 5;
     setDrag({ ...drag, x: e.clientX, y: e.clientY, active: drag.active || moved });
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
+    cancelPending();
+    if (draw) {
+      if (e.pointerId !== draw.pointerId) return;
+      const d = draw;
+      setDraw(null);
+      finishDraw(d, e.clientX, e.clientY);
+      return;
+    }
     if (!drag) return;
     const d = drag;
     setDrag(null);
@@ -169,6 +306,12 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
     } else if (d.wasSelected) {
       setSelected(null);
     }
+  };
+
+  const onPointerCancel = () => {
+    cancelPending();
+    setDraw(null);
+    setDrag(null);
   };
 
   const targets = useMemo(() => {
@@ -246,6 +389,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
     }
   }
 
+  const preview: AnnArrow | null = draw ? { from: draw.from, to: draw.to, color: draw.color } : null;
   const toXY = (sq: string) => {
     const f = FILES.indexOf(sq[0]);
     const rk = parseInt(sq[1], 10);
@@ -263,8 +407,9 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => setDrag(null)}
-        style={{ cursor: drag?.active ? "grabbing" : "default" }}
+        onPointerCancel={onPointerCancel}
+        onContextMenu={(e) => annotate && e.preventDefault()}
+        style={{ cursor: drag?.active ? "grabbing" : "default", WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
       >
         {cells}
         {arrows && arrows.length > 0 && (
@@ -288,6 +433,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
             })}
           </svg>
         )}
+        {annotate && <AnnotationLayer annotations={ann} preview={preview} orientation={orientation} />}
         {promo && (
           <div className="absolute inset-0 z-30 bg-black/40" onClick={() => setPromo(null)}>
             <div
@@ -314,6 +460,7 @@ export function Board({ fen, orientation, movable, lastMove, onMove, arrows, bad
           </div>
         )}
       </div>
+      {annotate && <AnnotationToolbar color={penColor} onColor={setPenColor} annotations={ann} onClear={() => setAnn(EMPTY_ANNOTATIONS)} />}
       {drag?.active && pieces[drag.from] && (
         // eslint-disable-next-line @next/next/no-img-element
         <img

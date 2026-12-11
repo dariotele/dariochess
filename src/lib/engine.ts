@@ -36,6 +36,46 @@ export interface AnalyzeOptions {
 }
 
 export const ENGINE_PATH = "/stockfish/stockfish-19-lite-single.js";
+/** stockfish.js loads the .wasm that sits next to the script, with the same base name. */
+export const ENGINE_WASM_PATH = ENGINE_PATH.replace(/\.js$/, ".wasm");
+
+let assetsChecked: Promise<void> | null = null;
+
+/**
+ * Verifies that the engine script and its WASM binary are reachable and really are what they claim to be
+ * (an HTML 404/SPA-fallback page served with status 200 would otherwise fail much later and more confusingly).
+ */
+export function checkEngineAssets(): Promise<void> {
+  if (assetsChecked) return assetsChecked;
+  const check = async () => {
+    for (const [url, kind] of [
+      [ENGINE_PATH, "engine script"],
+      [ENGINE_WASM_PATH, "engine WASM binary"],
+    ] as const) {
+      let res: Response;
+      try {
+        res = await fetch(url, { credentials: "same-origin" });
+      } catch {
+        throw new Error(`Could not download the Stockfish ${kind} (${url}). Check your connection.`);
+      }
+      if (!res.ok) throw new Error(`Stockfish ${kind} not found: HTTP ${res.status} for ${url}. The engine files are missing from the deployment.`);
+      if (kind === "engine WASM binary") {
+        const reader = res.body?.getReader();
+        const head = reader ? (await reader.read()).value : new Uint8Array(await res.arrayBuffer());
+        void reader?.cancel().catch(() => {});
+        const ok = !!head && head[0] === 0x00 && head[1] === 0x61 && head[2] === 0x73 && head[3] === 0x6d;
+        if (!ok) throw new Error(`Stockfish ${kind} at ${url} is not a valid WebAssembly file.`);
+      } else {
+        void res.body?.cancel().catch(() => {});
+      }
+    }
+  };
+  assetsChecked = check().catch((e) => {
+    assetsChecked = null; // allow a retry
+    throw e;
+  });
+  return assetsChecked;
+}
 
 interface Job {
   fen: string;
@@ -69,51 +109,81 @@ export class StockfishEngine {
   private terminated = false;
   engineName = "";
 
-  /** Loads the worker and completes the UCI handshake. Rejects if the engine cannot load. */
+  /** Loads the worker and completes the UCI handshake. Rejects (never hangs) if the engine cannot load. */
   init(): Promise<void> {
     if (this.ready) return this.ready;
     this.ready = new Promise<void>((resolve, reject) => {
       let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const fail = (msg: string) => {
         if (settled) return;
         settled = true;
+        if (timer) clearTimeout(timer);
+        // Do not leak a half-started worker; the next init() call starts a fresh one.
+        this.worker?.terminate();
+        this.worker = null;
         reject(new Error(msg));
       };
-      try {
-        if (typeof Worker === "undefined") throw new Error("Web Workers are not supported in this browser.");
-        const w = new Worker(ENGINE_PATH);
-        this.worker = w;
-        const timer = setTimeout(() => fail("Stockfish took too long to start."), 30_000);
-        w.onerror = (e) => {
-          clearTimeout(timer);
-          fail(`Stockfish failed to load (${e.message || "worker error"}).`);
-        };
-        w.onmessage = (ev: MessageEvent) => {
-          const line = typeof ev.data === "string" ? ev.data : String(ev.data);
-          if (!settled) {
-            if (line.startsWith("id name ")) this.engineName = line.slice(8);
-            if (line === "uciok") {
-              w.postMessage("setoption name Hash value 32");
-              w.postMessage("isready");
-            } else if (line === "readyok") {
-              settled = true;
-              clearTimeout(timer);
-              w.onmessage = (e2: MessageEvent) => this.onLine(String(e2.data));
-              resolve();
-            }
-            return;
-          }
-          this.onLine(line);
-        };
-        w.postMessage("uci");
-      } catch (err) {
-        fail(err instanceof Error ? err.message : "Unable to start Stockfish.");
+      if (typeof Worker === "undefined") {
+        fail("Web Workers are not supported in this browser.");
+        return;
       }
+      // A 404 for the .wasm happens INSIDE the worker as an unhandled promise rejection and is invisible to
+      // Worker.onerror, which used to leave the UI loading forever. Verify both files first so we fail fast with a real reason.
+      checkEngineAssets()
+        .then(() => {
+          if (settled) return;
+          if (this.terminated) return fail("Stockfish was shut down.");
+          const w = new Worker(ENGINE_PATH);
+          this.worker = w;
+          timer = setTimeout(() => fail("Stockfish took too long to start."), 30_000);
+          w.onerror = (e) => fail(`Stockfish failed to load (${e.message || "worker error"}).`);
+          w.onmessageerror = () => fail("Stockfish sent an unreadable message.");
+          w.onmessage = (ev: MessageEvent) => {
+            const line = typeof ev.data === "string" ? ev.data : String(ev.data);
+            if (!settled) {
+              if (line.startsWith("id name ")) this.engineName = line.slice(8);
+              if (line === "uciok") {
+                w.postMessage("setoption name Hash value 32");
+                w.postMessage("isready");
+              } else if (line === "readyok") {
+                settled = true;
+                if (timer) clearTimeout(timer);
+                w.onerror = () => this.failActive();
+                w.onmessage = (e2: MessageEvent) => this.onLine(String(e2.data));
+                resolve();
+              }
+              return;
+            }
+            this.onLine(line);
+          };
+          w.postMessage("uci");
+        })
+        .catch((err) => fail(err instanceof Error ? err.message : "Unable to start Stockfish."));
     });
     this.ready.catch(() => {
       this.ready = null;
     });
     return this.ready;
+  }
+
+  /** The worker died mid-search: settle the running job so callers are not stuck waiting forever. */
+  private failActive() {
+    const job = this.active;
+    this.active = null;
+    this.worker?.terminate();
+    this.worker = null;
+    this.ready = null;
+    this.multipv = 1;
+    this.skill = 20;
+    if (job) {
+      job.stopped = true;
+      job.resolve(this.build(job, null));
+    }
+    for (const j of this.queue.splice(0)) {
+      j.stopped = true;
+      j.resolve(this.build(j, null));
+    }
   }
 
   private send(cmd: string) {

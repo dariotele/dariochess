@@ -65,6 +65,7 @@ export function LocalGame({ config, onExit }: { config: LocalConfig; onExit: () 
   const [showEval, setShowEval] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [engineError, setEngineError] = useState<string | null>(null);
+  const [engineRetry, setEngineRetry] = useState(0);
   const [modal, setModal] = useState<"result" | "resign" | "draw" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
@@ -147,7 +148,7 @@ export function LocalGame({ config, onExit }: { config: LocalConfig; onExit: () 
       setThinking(false);
       h.cancel();
     };
-  }, [fen, turn, end, computerColor]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fen, turn, end, computerColor, engineRetry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Save when the game ends
   const savedRef = useRef(false);
@@ -278,7 +279,7 @@ export function LocalGame({ config, onExit }: { config: LocalConfig; onExit: () 
         <div className="mx-auto w-full max-w-[min(100%,calc(100vh-11rem))] min-w-[280px]">
           {bar(topColor)}
           <div className="my-1.5 flex gap-2">
-            {showEval && <EvalBar score={evalScore} orientation={flipped ? "b" : "w"} loading={live.loading} />}
+            {showEval && <EvalBar score={evalScore} orientation={flipped ? "b" : "w"} loading={live.loading && !live.error} />}
             <div className="min-w-0 flex-1">
               <Board
                 key={lastNew === -1 ? "x" : "b"}
@@ -311,7 +312,20 @@ export function LocalGame({ config, onExit }: { config: LocalConfig; onExit: () 
             </span>
           )}
         </div>
-        {engineError && <ErrorBox>Stockfish could not start: {engineError}</ErrorBox>}
+        {engineError && (
+          <ErrorBox>
+            <div>Stockfish could not start: {engineError}</div>
+            <button
+              className="btn btn-secondary mt-2 !px-3 !py-1 text-xs"
+              onClick={() => {
+                setEngineError(null);
+                setEngineRetry((n) => n + 1);
+              }}
+            >
+              Retry
+            </button>
+          </ErrorBox>
+        )}
         {live.error && showEval && <ErrorBox>Evaluation unavailable: {live.error}</ErrorBox>}
         {notice && <div className="rounded-lg bg-panel2 px-3 py-2 text-sm">{notice}</div>}
         {end && (
