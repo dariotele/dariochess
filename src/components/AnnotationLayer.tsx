@@ -14,7 +14,7 @@ export function AnnotationLayer({ annotations, preview, orientation }: { annotat
     const hex = ANN_COLORS[a.color].hex;
     return (
       <g key={key} opacity={opacity} data-annotation="arrow">
-        <polyline points={pts(g.shaft)} fill="none" stroke={hex} strokeWidth={SHAFT_WIDTH} strokeLinejoin="round" strokeLinecap="round" />
+        <polyline points={pts(g.shaft)} fill="none" stroke={hex} strokeWidth={SHAFT_WIDTH * 1.12} strokeLinejoin="round" strokeLinecap="round" />
         <polygon points={pts(g.head)} fill={hex} strokeLinejoin="round" />
       </g>
     );
@@ -26,12 +26,12 @@ export function AnnotationLayer({ annotations, preview, orientation }: { annotat
         const hex = ANN_COLORS[s.color].hex;
         return (
           <g key={s.square} data-annotation="square" data-ann-square={s.square} data-color={s.color}>
-            <rect x={c.x - 0.5} y={c.y - 0.5} width={1} height={1} fill={hex} fillOpacity={0.42} />
+            <rect x={c.x - 0.5} y={c.y - 0.5} width={1} height={1} fill={hex} fillOpacity={0.48} />
             <rect x={c.x - 0.46} y={c.y - 0.46} width={0.92} height={0.92} fill="none" stroke={hex} strokeOpacity={0.95} strokeWidth={0.07} />
           </g>
         );
       })}
-      {annotations.arrows.map((a) => arrow(a, `${a.from}${a.to}`, 0.78))}
+      {annotations.arrows.map((a) => arrow(a, `${a.from}${a.to}`, 0.9))}
       {preview && preview.from !== preview.to && arrow(preview, "preview", 0.6)}
     </svg>
   );
