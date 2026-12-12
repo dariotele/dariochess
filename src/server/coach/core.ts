@@ -7,7 +7,7 @@ import { formatScore } from "@/lib/engine";
 import { CLASS_META, type GameReview } from "@/lib/review";
 import { analyzeGame, COACH_DEPTH } from "./engine";
 
-export const PROMPT_VERSION = "coach-2";
+export const PROMPT_VERSION = "coach-3";
 export const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 export const requestSchema = z.object({
   mode: z.enum(["move", "question", "summary"]),
@@ -98,13 +98,25 @@ function describeMove(records: ReturnType<typeof parsePgn>["records"], review: G
   if (reply?.moves.length) {
     const first = reply.moves[0];
     facts.push(`The engine's top reply at this depth is ${first.san}. The line below is one possible continuation, not a forced outcome.`);
-    for (const item of reply.moves.filter((m) => m.capture).slice(0, 3)) facts.push(`In this sample line, ${item.color === "w" ? "White" : "Black"} plays ${item.san} and captures a ${item.capture}.`);
+    const delta = materialBalance(reply.moves[reply.moves.length - 1].fen) - materialBalance(reply.startFen);
+    const moverDelta = delta * (rec.color === "w" ? 1 : -1);
+    const sequence = reply.moves.map((item) => item.san).join(" ");
+    const opponentCaptures = reply.moves.filter((item) => item.capture && item.color !== rec.color);
+    if (moverDelta <= -0.5) {
+      const amount = Math.abs(moverDelta);
+      const captureDetail = opponentCaptures.length
+        ? ` The opponent's line includes ${opponentCaptures.map((item) => `${item.san} taking your ${item.capture}`).join(", ")}.`
+        : "";
+      facts.push(`Why this move is costly: after ${sequence}, your side is still behind by about ${amount} material point${amount === 1 ? "" : "s"} compared with the position immediately after your move.${captureDetail} This is the engine's sample continuation, not a guaranteed forced line.`);
+    } else if (moverDelta >= 0.5) {
+      facts.push(`In the sample line ${sequence}, your side wins about ${moverDelta} material point${moverDelta === 1 ? "" : "s"} after the opponent's reply and the follow-up moves. This gain depends on the continuation being played.`);
+    } else if (move.loss >= 5) {
+      facts.push(`The review sees a meaningful drop in your winning chances, but this short engine line does not show a lasting material loss. The problem may be positional or tactical rather than simply losing a piece.`);
+    }
     for (const item of reply.moves) {
       const targets = forkTargets(item.fen, item.to);
       if (targets.length) { facts.push(`In this sample line, ${item.san} geometrically attacks ${targets.slice(0, 3).join(" and ")} at the same time. This fork pattern does not by itself prove material can be won.`); break; }
     }
-    const delta = materialBalance(reply.moves[reply.moves.length - 1].fen) - materialBalance(reply.startFen);
-    if (delta) facts.push(`By the end of this sample line, the material balance has changed by ${Math.abs(delta)} pawn-value point${Math.abs(delta) === 1 ? "" : "s"} in ${delta > 0 ? "White" : "Black"}'s favor, including any recaptures or promotions in the line. This is not necessarily a permanent gain.`);
   }
   if (rec.captured) {
     const names: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen" };
@@ -159,8 +171,10 @@ export async function runCoach(userId: string, pgn: string, input: CoachRequest,
         try {
           const indices = await provider.selectFacts(result.paragraphs, model);
           if (!Array.isArray(indices) || !indices.length || indices.length > 4 || new Set(indices).size !== indices.length || indices.some((i) => !Number.isInteger(i) || i < 0 || i >= result.paragraphs.length)) throw new Error("Invalid fact selection");
-          // Always retain classification and evaluation; Gemini may only choose additional verified facts.
-          result.paragraphs = [...new Set([result.paragraphs[0], result.paragraphs[1], result.paragraphs[2], ...(result.paragraphs[3] ? [result.paragraphs[3]] : []), ...indices.map((i) => result.paragraphs[i]), ...result.paragraphs].filter(Boolean))];
+          // Keep the core explanation and any verified material consequence; Gemini only selects supporting details.
+          const core = result.paragraphs.slice(0, 3);
+          const consequences = result.paragraphs.filter((fact) => /Why this move is costly:|In the sample line .* your side wins|meaningful drop in your winning chances/.test(fact));
+          result.paragraphs = [...new Set([...core, ...consequences, ...indices.map((i) => result.paragraphs[i])].filter(Boolean))];
         } catch { result.selectionUnavailable = true; }
         finally { activeProviders--; }
       }
