@@ -8,8 +8,6 @@ import {
   DEFAULT_ANN_COLOR,
   EMPTY_ANNOTATIONS,
   annotationColorsFromModifiers,
-  hitTestArrow,
-  removeArrowAt,
   toggleArrow,
   toggleSquare,
   type AnnArrow,
@@ -245,11 +243,8 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
       setAnn((a) => toggleArrow(a, { from: d.from, to, color: d.color } as AnnArrow));
       return;
     }
-    // No drag: a click on an existing arrow removes it, otherwise the square is highlighted.
-    const pt = boardPoint(clientX, clientY);
-    const hit = pt ? hitTestArrow(ann.arrows, pt, orientation) : -1;
-    if (hit >= 0) setAnn((a) => removeArrowAt(a, hit));
-    else setAnn((a) => toggleSquare(a, d.from, d.squareColor));
+    // A right-click tap highlights the square; existing arrows stay until the same arrow is drawn again.
+    setAnn((a) => toggleSquare(a, d.from, d.squareColor));
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -525,7 +520,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
           <svg className="pointer-events-none absolute inset-0 z-20 h-full w-full" viewBox="0 0 8 8">
             <defs>
               {arrows.map((a, i) => (
-                <marker key={i} id={`ah-${i}`} markerWidth="4" markerHeight="4" refX="2.4" refY="2" orient="auto">
+                <marker key={i} id={`ah-${i}`} markerWidth="3.7" markerHeight="3.7" refX="2.2" refY="1.85" orient="auto">
                   <path d="M0,0 L4,2 L0,4 z" fill={a.color ?? "#81b64c"} />
                 </marker>
               ))}
@@ -537,7 +532,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
               const ex = q.x - ((q.x - p.x) / len) * 0.25;
               const ey = q.y - ((q.y - p.y) / len) * 0.25;
               return (
-                <line key={i} x1={p.x} y1={p.y} x2={ex} y2={ey} stroke={a.color ?? "#81b64c"} strokeWidth="0.17" strokeLinecap="round" opacity="0.85" markerEnd={`url(#ah-${i})`} />
+                <line key={i} x1={p.x} y1={p.y} x2={ex} y2={ey} stroke={a.color ?? "#81b64c"} strokeWidth="0.15" strokeLinecap="round" opacity="0.85" markerEnd={`url(#ah-${i})`} />
               );
             })}
           </svg>
