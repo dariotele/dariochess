@@ -30,7 +30,7 @@ const CATEGORIES: { id: Category; label: string; description: string }[] = [
 
 const CATEGORY_SEARCH_TEXT: Record<Category, string> = {
   general: "interface theme dark light preferred orientation white black default viewpoint computer online games local presentation compact interface spacing controls",
-  board: "board theme palettes custom colors light dark background border board size scale coordinates file rank last-move selected-square check legal-move indicators dots rings glow piece animation duration speed Chess.com arrows yellow red square highlights annotation colors",
+  board: "board theme palettes custom colors light dark background border board size scale coordinates file rank last-move selected-square check legal-move indicators dots rings glow piece animation duration speed Chess.com arrows yellow red square highlights annotation colors arrow size thickness scale",
   pieces: "piece set classic modern minimalist 3d-inspired traditional tournament elegant six chess pieces white black families live piece preview colors blue red purple gold emerald monochrome",
   sounds: "master sound master volume overall output sound theme classic modern soft arcade minimal individual effects move capture check checkmate castling promotion game start game end illegal move draw resignation button interaction enabled volume preview",
   gameplay: "move confirmation promotion choice ask queen rook bishop knight local 2 player presentation standard automatic turn-based flip two-sided phone tablet computer difficulty stockfish legal-move hints move animation",
@@ -62,6 +62,7 @@ const CATEGORY_DEFAULTS: Record<Category, Partial<Settings>> = {
     boardTheme: "green",
     boardColors: { light: "#f0d9b5", dark: "#b58863", background: "#171614", border: "#3f3c38" },
     boardSize: 105,
+    annotationArrowSize: 100,
     annotationStyle: "chesscom",
     boardBorder: true,
     coordinates: true,
@@ -276,6 +277,9 @@ export default function SettingsPage() {
                   </SettingItem>
                   <SettingItem label="Annotation colors" description="Chess.com mode draws a yellow arrow and red square highlight by default. The arrow appears only after you release right-click. Ctrl, Alt and Shift select other colors." query={query}>
                     <SelectControl label="Annotation color mode" value={settings.annotationStyle} onChange={(value) => update({ annotationStyle: value as Settings["annotationStyle"] })} options={[{ value: "chesscom", label: "Chess.com colors (default)" }, { value: "classic", label: "Classic selected-color mode" }]} />
+                  </SettingItem>
+                  <SettingItem label="Arrow size" description="Adjust the size of drawn and review arrows. 100% is the standard size." query={query}>
+                    <RangeControl label="Arrow size" value={settings.annotationArrowSize} min={50} max={150} step={5} suffix="%" onChange={(annotationArrowSize) => update({ annotationArrowSize })} />
                   </SettingItem>
                   <SettingItem label="Board size" description="The board now starts slightly larger; increase it further when your screen has room." query={query}>
                     <RangeControl label="Board size" value={settings.boardSize} min={60} max={115} step={5} suffix="%" onChange={(boardSize) => update({ boardSize })} />
