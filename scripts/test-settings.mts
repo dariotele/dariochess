@@ -60,6 +60,9 @@ check("Ctrl draws a red arrow and yellow square", JSON.stringify(annotationColor
 check("Alt draws blue arrows and highlights", JSON.stringify(annotationColorsFromModifiers(alt, "yellow", "chesscom")) === JSON.stringify({ arrow: "blue", square: "blue" }));
 check("Shift draws green arrows and highlights", JSON.stringify(annotationColorsFromModifiers(shift, "yellow", "chesscom")) === JSON.stringify({ arrow: "green", square: "green" }));
 check("the board default is slightly larger than before", DEFAULT_SETTINGS.boardSize > 100);
+check("arrow size defaults to 100%", DEFAULT_SETTINGS.annotationArrowSize === 100);
+check("arrow size accepts the full 50% to 150% range", settingsUpdateSchema.safeParse({ settings: { ...DEFAULT_SETTINGS, annotationArrowSize: 50 } }).success && settingsUpdateSchema.safeParse({ settings: { ...DEFAULT_SETTINGS, annotationArrowSize: 150 } }).success);
+check("arrow size rejects values outside 50% to 150%", !settingsUpdateSchema.safeParse({ settings: { ...DEFAULT_SETTINGS, annotationArrowSize: 49 } }).success && !settingsUpdateSchema.safeParse({ settings: { ...DEFAULT_SETTINGS, annotationArrowSize: 151 } }).success);
 check("all seven choices use distinct, complete SVG families", new Set(Object.values(PIECE_SET_ASSETS)).size === 7);
 
 const pieces = ["K", "Q", "R", "B", "N", "P"];

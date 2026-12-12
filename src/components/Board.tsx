@@ -96,6 +96,7 @@ function parseFen(fen: string): Record<string, string> {
 
 export function Board({ fen, orientation, faceBlackPieces = false, movable, premoveColor, queuedPremove, onPremove, lastMove, onMove, onIllegalMove, arrows, badge, animate = true, annotations: annotate = true }: Props) {
   const { settings } = useSettings();
+  const arrowScale = settings.annotationArrowSize / 100;
   const theme = settings.highContrast
     ? BOARD_THEMES.highContrast
     : settings.boardTheme === "custom"
@@ -524,13 +525,17 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
               const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
               const ex = q.x - ((q.x - p.x) / len) * 0.25;
               const ey = q.y - ((q.y - p.y) / len) * 0.25;
+              const cx = (p.x + q.x) / 2;
+              const cy = (p.y + q.y) / 2;
               return (
-                <line key={i} x1={p.x} y1={p.y} x2={ex} y2={ey} stroke={a.color ?? "#81b64c"} strokeWidth="0.15" strokeLinecap="round" opacity="0.85" markerEnd={`url(#ah-${i})`} />
+                <g key={i} transform={`translate(${cx} ${cy}) scale(${arrowScale}) translate(${-cx} ${-cy})`}>
+                  <line x1={p.x} y1={p.y} x2={ex} y2={ey} stroke={a.color ?? "#81b64c"} strokeWidth="0.15" strokeLinecap="round" opacity="0.85" markerEnd={`url(#ah-${i})`} />
+                </g>
               );
             })}
           </svg>
         )}
-        {annotate && <AnnotationLayer annotations={ann} preview={settings.annotationStyle === "chesscom" ? null : preview} orientation={orientation} />}
+        {annotate && <AnnotationLayer annotations={ann} preview={settings.annotationStyle === "chesscom" ? null : preview} orientation={orientation} arrowSize={settings.annotationArrowSize} />}
         {promo && (
           <div className="absolute inset-0 z-30 bg-black/40" onClick={() => setPromo(null)}>
             <div

@@ -8,12 +8,17 @@ const pts = (p: { x: number; y: number }[]) => p.map((q) => `${q.x},${q.y}`).joi
  * SVG overlay drawn on top of the pieces. It uses a 0..8 viewBox, so it always stays aligned with the squares
  * whatever size the board has. It never captures pointer events - the board underneath keeps handling them.
  */
-export function AnnotationLayer({ annotations, preview, orientation }: { annotations: Annotations; preview: AnnArrow | null; orientation: "w" | "b" }) {
+export function AnnotationLayer({ annotations, preview, orientation, arrowSize = 100 }: { annotations: Annotations; preview: AnnArrow | null; orientation: "w" | "b"; arrowSize?: number }) {
   const arrow = (a: AnnArrow, key: string, opacity: number) => {
     const g = arrowGeometry(a.from, a.to, orientation);
+    const from = squareCenter(a.from, orientation);
+    const to = squareCenter(a.to, orientation);
+    const cx = (from.x + to.x) / 2;
+    const cy = (from.y + to.y) / 2;
+    const scale = arrowSize / 100;
     const hex = ANN_COLORS[a.color].hex;
     return (
-      <g key={key} opacity={opacity} data-annotation="arrow">
+      <g key={key} opacity={opacity} data-annotation="arrow" transform={`translate(${cx} ${cy}) scale(${scale}) translate(${-cx} ${-cy})`}>
         <polyline points={pts(g.shaft)} fill="none" stroke={hex} strokeWidth={SHAFT_WIDTH * 1.12} strokeLinejoin="round" strokeLinecap="round" />
         <polygon points={pts(g.head)} fill={hex} strokeLinejoin="round" />
       </g>
