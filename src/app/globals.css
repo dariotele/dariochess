@@ -296,3 +296,35 @@ html[data-reduced-motion="true"] *::after {
     padding-right: max(1.25rem, env(safe-area-inset-right));
   }
 }
+
+
+/* AI Chess Coach: clearer, colorful explanations without changing the game board. */
+.coach-panel {
+  background-image: linear-gradient(135deg, color-mix(in srgb, #eab308 5%, var(--panel2)), var(--panel2) 58%);
+}
+.coach-panel .coach-action {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  transition: border-color .16s ease, background-color .16s ease, transform .16s ease;
+}
+.coach-panel .coach-action:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel2));
+  transform: translateY(-1px);
+}
+.coach-explanation {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--panel) 88%, var(--panel2));
+}
+.coach-explanation-primary {
+  border-inline-start-width: 4px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  font-weight: 600;
+}
+.coach-line {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 3%, transparent);
+}
+.coach-panel textarea:focus {
+  border-color: var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  outline-offset: 1px;
+}
