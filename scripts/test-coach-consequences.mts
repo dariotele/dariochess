@@ -41,3 +41,22 @@ assert.equal(prose.paragraphs.length, 2);
 assert.ok(!JSON.stringify(prose.paragraphs).includes("Stockfish"));
 assert.ok(prose.paragraphs[0].startsWith("This move gave"));
 console.log("PASS coach provider generates simple natural-language teaching paragraphs");
+let questionCalls = 0;
+const chatProvider: TopicProvider = {
+  async select() { return "classification"; },
+  async answerQuestion(question, facts) {
+    questionCalls++;
+    assert.equal(question, "Why was this move risky?");
+    assert.ok(facts.some((fact) => fact.includes("The review classifies it as")));
+    return ["Your move left an important piece vulnerable, so your opponent had a chance to put pressure on it.", "Before making a move like this, check whether every piece you leave behind is still protected."];
+  },
+};
+const chat = await runCoach("plain-language-chat-test", pgn, { mode: "question", ply: 3, question: "Why was this move risky?" }, chatProvider);
+assert.equal(questionCalls, 1);
+assert.equal(chat.heading, "Coach answer");
+assert.deepEqual(chat.lines, []);
+assert.ok(!chat.caveat.toLowerCase().includes("stockfish"));
+assert.ok(!JSON.stringify(chat.paragraphs).match(/centipawn|winning percentage|depth|stockfish prefers/i));
+assert.ok(chat.paragraphs[0].startsWith("Your move left"));
+console.log("PASS conversational questions use direct plain-language answers without engine dumps");
+
