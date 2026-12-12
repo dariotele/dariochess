@@ -63,7 +63,7 @@ export function squareCenter(sq: string, orientation: "w" | "b"): Pt {
   return { x: (orientation === "w" ? f : 7 - f) + 0.5, y: (orientation === "w" ? 8 - rk : rk - 1) + 0.5 };
 }
 
-/** Colour from modifier keys, like Chess.com: Shift = red, Ctrl/Cmd = blue, Alt = yellow, none = the selected colour. */
+/** Legacy selected-color mode: modifier keys choose alternate annotation colors. */
 export function colorFromModifiers(e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }, base: AnnColor): AnnColor {
   if (e.shiftKey) return "red";
   if (e.ctrlKey || e.metaKey) return "blue";
