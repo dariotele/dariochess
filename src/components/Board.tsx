@@ -221,13 +221,6 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
     return isPremove ? c === premoveColor : c === turn && (movable === "both" || movable === c);
   };
 
-  /** Pointer position in board units (0..8) in display orientation. */
-  const boardPoint = (clientX: number, clientY: number) => {
-    const rect = boardRef.current?.getBoundingClientRect();
-    if (!rect || !rect.width) return null;
-    return { x: ((clientX - rect.left) / rect.width) * 8, y: ((clientY - rect.top) / rect.height) * 8 };
-  };
-
   const startDraw = (e: React.PointerEvent, sq: string, color: AnnColor, squareColor: AnnColor) => {
     setDraw({ from: sq, to: sq, color, squareColor, pointerId: e.pointerId });
     try {
