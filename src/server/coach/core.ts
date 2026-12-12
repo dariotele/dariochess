@@ -7,7 +7,7 @@ import { formatScore } from "@/lib/engine";
 import { CLASS_META, type GameReview } from "@/lib/review";
 import { analyzeGame, COACH_DEPTH } from "./engine";
 
-export const PROMPT_VERSION = "coach-5";
+export const PROMPT_VERSION = "coach-6";
 export const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 export const requestSchema = z.object({
   mode: z.enum(["move", "question", "summary"]),
@@ -112,6 +112,11 @@ async function trustedReview(key: string, records: ReturnType<typeof parsePgn>["
   pending.set(key, work); return work;
 }
 export interface CoachResponse { heading: string; paragraphs: string[]; caveat: string; lines?: CoachLine[]; classification?: keyof typeof CLASS_META; selectionUnavailable?: boolean }
+function contradictsMoveClassification(text: string, classification: keyof typeof CLASS_META): boolean {
+  const claimed = text.match(/\\b(?:this|your|the)\\s+(?:played\\s+)?move\\s+(?:was|is|looks like|seems)\\s+(?:a\\s+)?(brilliant|great|best|excellent|good|book|inaccuracy|mistake|blunder|miss(?:ed)? win)\\b/i)?.[1];
+  if (!claimed) return false;
+  return claimed.toLowerCase().replace(/\\s+/g, " ") !== CLASS_META[classification].label.toLowerCase();
+}
 function fallbackMoveExplanation(facts: string[]): string[] {
   const classification = facts.find((fact) => fact.includes("The review classifies it as"));
   const label = classification?.match(/classifies it as ([^.]+)/)?.[1]?.toLowerCase();
@@ -281,6 +286,10 @@ export async function runCoach(userId: string, pgn: string, input: CoachRequest,
           finally { activeProviders--; }
         }
       } else result.paragraphs = fallbackMoveExplanation(verifiedFacts);
+    }
+    if (result.classification && result.paragraphs.some((paragraph) => contradictsMoveClassification(paragraph, result.classification!))) {
+      result.paragraphs = [`This was marked as a ${CLASS_META[result.classification].label.toLowerCase()}.`];
+      result.selectionUnavailable = true;
     }
     if (!result.selectionUnavailable) put(responses, key, result, 10 * 60_000); return result;
   })().finally(() => responsePending.delete(key));
