@@ -31,7 +31,7 @@ export function AnnotationLayer({ annotations, preview, orientation }: { annotat
           </g>
         );
       })}
-      {annotations.arrows.map((a) => arrow(a, `${a.from}${a.to}`, 0.82))}
+      {annotations.arrows.map((a) => arrow(a, `${a.from}${a.to}`, 0.78))}
       {preview && preview.from !== preview.to && arrow(preview, "preview", 0.6)}
     </svg>
   );

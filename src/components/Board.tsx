@@ -262,6 +262,9 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
       return;
     }
     if (e.button > 0 || draw) return;
+    // A normal mouse click clears drawings without consuming the move/select gesture.
+    const clearing = annotate && e.pointerType === "mouse" && (ann.arrows.length > 0 || ann.squares.length > 0);
+    if (clearing) setAnn(EMPTY_ANNOTATIONS);
     const sq = squareAt(e.clientX, e.clientY);
     if (!sq) return;
     if (selected && selected !== sq) {
@@ -270,7 +273,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
         attempt(selected, sq);
         return;
       }
-      if (!ownPiece(sq)) onIllegalMove?.();
+      if (!ownPiece(sq) && !(clearing && !pieces[sq])) onIllegalMove?.();
     }
     const prevSelected = selected;
     if (ownPiece(sq)) {

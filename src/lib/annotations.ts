@@ -81,9 +81,9 @@ const isKnightStep = (a: Pt, b: Pt) => {
   return (dx === 1 && dy === 2) || (dx === 2 && dy === 1);
 };
 
-const HEAD_LEN = 0.4;
-const HEAD_HALF = 0.3;
-export const SHAFT_WIDTH = 0.17;
+const HEAD_LEN = 0.48;
+const HEAD_HALF = 0.32;
+export const SHAFT_WIDTH = 0.24;
 
 export interface ArrowGeometry {
   /** Polyline of the shaft (ends at the base of the arrow head). */

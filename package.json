@@ -14,7 +14,8 @@
     "test:multiplayer": "node scripts/test-multiplayer.mjs",
     "test:online-sync": "tsx scripts/test-online-sync.mts",
     "test:premove": "tsx scripts/test-premove.mts",
-    "test:coach": "tsx scripts/test-coach.mts"
+    "test:coach": "tsx scripts/test-coach.mts",
+    "test:coach-consequences": "tsx scripts/test-coach-consequences.mts"
   },
   "dependencies": {
     "@google/genai": "^2.32.0",

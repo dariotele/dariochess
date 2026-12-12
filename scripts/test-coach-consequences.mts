@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { Chess } from "chess.js";
+import { makeCoachLine, materialBalance, forkTargets } from "../src/lib/coach-line";
+import { runCoach, type TopicProvider } from "../src/server/coach/core";
+const start = new Chess().fen();
+const line = makeCoachLine("test", start, ["e2e4", "d7d5", "e4d5", "d8d5"], null);
+assert.deepEqual(line.moves.map((m) => m.san), ["e4", "d5", "exd5", "Qxd5"]);
+assert.equal(line.moves[2].capture, "pawn");
+assert.equal(materialBalance(line.moves.at(-1)!.fen), 0); // a recapture, not a lasting pawn gain
+assert.throws(() => makeCoachLine("test", start, ["e2e5"], null));
+assert.throws(() => makeCoachLine("test", start, ["e2e4", "e7e5", "a1a8"], null));
+assert.deepEqual(forkTargets("4k3/8/8/8/3N4/8/2q1r3/4K3 w - - 0 1", "d4").sort(), ["queen on c2", "rook on e2"]);
+console.log("PASS legal and illegal lines, captures, recaptures and geometric fork detection");
+process.env.GEMINI_API_KEY = "test-only-not-real";
+let calls = 0;
+const mock: TopicProvider = { async select() { return "alternative"; }, async selectFacts(facts) { calls++; assert.ok(facts.some((f) => f.includes("Stockfish"))); return [facts.length - 1]; } };
+const pgn = "1. f3 e5 2. g4 Qh4# 0-1";
+const response = await runCoach("new-test-user", pgn, { mode: "move", ply: 3 }, mock);
+assert.equal(calls, 1);
+assert.ok(response.lines?.length);
+for (const l of response.lines!) {
+  const replay = makeCoachLine(l.label, l.startFen, l.moves.map((m) => m.uci), l.evaluation);
+  assert.deepEqual(replay.moves.map((m) => m.fen), l.moves.map((m) => m.fen));
+}
+await runCoach("new-test-user", pgn, { mode: "move", ply: 3 }, mock);
+assert.equal(calls, 1);
+const invalid: TopicProvider = { async select() { return "unsupported"; }, async selectFacts() { return [999]; } };
+const fallback = await runCoach("other-new-test-user", pgn, { mode: "move", ply: 3 }, invalid);
+assert.equal(fallback.selectionUnavailable, true);
+assert.ok(!JSON.stringify(fallback).includes("999"));
+console.log("PASS fact selection validation, bounded fallback, legal lines and response cache");

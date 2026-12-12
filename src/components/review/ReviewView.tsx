@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Download, Lightbulb, RefreshCw, Square, Zap } from "lucide-react";
-import { CoachPanel } from "@/components/review/CoachPanel";
+import { CoachPanel, type CoachPreview } from "@/components/review/CoachPanel";
 import { Board, type BoardArrow } from "@/components/Board";
 import { EvalBar } from "@/components/EvalBar";
 import { MoveList } from "@/components/MoveList";
@@ -61,6 +61,7 @@ export function ReviewView({ records, white, black, result, termination, cached,
   const [level, setLevel] = useState<AnalysisLevel>("normal");
   const [error, setError] = useState<string | null>(null);
   const [ply, setPly] = useState(0);
+  const [preview, setPreview] = useState<CoachPreview | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [showArrow, setShowArrow] = useState(true);
   const abortRef = useRef<AbortController | null>(null);
@@ -117,6 +118,7 @@ export function ReviewView({ records, white, black, result, termination, cached,
   const go = useCallback(
     (p: number, sound = true) => {
       const np = Math.max(0, Math.min(records.length, p));
+      setPreview(null);
       setPly(np);
       if (sound && np > 0) {
         const r = records[np - 1];
@@ -142,8 +144,8 @@ export function ReviewView({ records, white, black, result, termination, cached,
   const opening = openingAtPly(records, ply);
   const bestUci = review ? pos?.best : live.result?.bestMove;
   const arrows: BoardArrow[] = [];
-  if (showArrow && bestUci && ply < records.length) arrows.push({ from: bestUci.slice(0, 2), to: bestUci.slice(2, 4), color: "#81b64c" });
-  const badge = rec && mv ? { square: rec.to, color: CLASS_META[mv.classification].color, symbol: CLASS_META[mv.classification].symbol } : null;
+  if (!preview && showArrow && bestUci && ply < records.length) arrows.push({ from: bestUci.slice(0, 2), to: bestUci.slice(2, 4), color: "#81b64c" });
+  const badge = !preview && rec && mv ? { square: rec.to, color: CLASS_META[mv.classification].color, symbol: CLASS_META[mv.classification].symbol } : null;
 
   const pvSan = (position: { pv: string[] } | undefined, f: string, max = 6) => (position && position.pv.length ? pvToSan(f, position.pv, max) : []);
   const pgn = buildPgn({ white, black, result, sans: records.map((r) => r.san), termination });
@@ -174,13 +176,13 @@ export function ReviewView({ records, white, black, result, termination, cached,
             {review && <span className="text-xs text-muted">{flipped ? review.accuracy.w : review.accuracy.b}% accuracy</span>}
           </div>
           <div className="flex gap-2">
-            <EvalBar score={score} orientation={flipped ? "b" : "w"} loading={!score && !live.error} />
+            <EvalBar score={preview ? null : score} orientation={flipped ? "b" : "w"} loading={!preview && !score && !live.error} />
             <div className="min-w-0 flex-1">
               <Board
-                fen={fen}
+                fen={preview?.fen ?? fen}
                 orientation={flipped ? "b" : "w"}
                 movable={null}
-                lastMove={rec ? { from: rec.from, to: rec.to } : null}
+                lastMove={preview ? preview.lastMove : rec ? { from: rec.from, to: rec.to } : null}
                 arrows={arrows}
                 badge={badge}
               />
@@ -190,6 +192,7 @@ export function ReviewView({ records, white, black, result, termination, cached,
             <span>{flipped ? black : white}</span>
             {review && <span className="text-xs text-muted">{flipped ? review.accuracy.b : review.accuracy.w}% accuracy</span>}
           </div>
+          {preview && <p className="mt-2 rounded-lg bg-panel2 px-3 py-2 text-center text-xs font-bold">Variation preview · game history unchanged</p>}
           <div className="mt-3 flex items-center justify-center gap-1.5">
             <button className="btn btn-secondary !px-3" onClick={() => go(0, false)} aria-label="First move"><ChevronsLeft size={18} /></button>
             <button className="btn btn-secondary !px-5" onClick={() => go(ply - 1)} aria-label="Previous move"><ChevronLeft size={20} /></button>
@@ -201,7 +204,7 @@ export function ReviewView({ records, white, black, result, termination, cached,
       </div>
 
       <aside className="card flex flex-col gap-3 p-3 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
-        <CoachPanel gameId={coachGameId} ply={ply} />
+        <CoachPanel gameId={coachGameId} ply={ply} records={records} onPreview={setPreview} />
         <div className="flex items-center justify-between px-1">
           <h2 className="text-lg font-extrabold">Game Review</h2>
           <span className="text-xs font-bold text-muted">
@@ -240,9 +243,9 @@ export function ReviewView({ records, white, black, result, termination, cached,
         {review && <EvalGraph review={review} partial={[]} ply={ply} onSelect={go} />}
 
         {/* Current position insight */}
-        <div className="space-y-1.5 rounded-xl border border-line p-3 text-sm">
+        <div className="space-y-1.5 rounded-xl border border-line p-3 text-sm transition-colors" style={mv ? { borderInlineStart: `4px solid ${CLASS_META[mv.classification].color}` } : undefined}>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted">Evaluation</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-muted">{preview ? "Game position evaluation" : "Evaluation"}</span>
             <span className="rounded bg-bg px-2 py-0.5 font-mono font-bold">{formatScore(score)}</span>
           </div>
           {opening && (
