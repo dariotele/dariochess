@@ -231,7 +231,7 @@ export async function runCoach(userId: string, pgn: string, input: CoachRequest,
           activeProviders++;
           try {
             const paragraphs = await provider.explainMove(verifiedFacts, model, input.question, "question");
-            if (!Array.isArray(paragraphs) || paragraphs.length !== 1 || paragraphs.some((p) => typeof p !== "string" || p.trim().length < 12 || p.length > 500)) throw new Error("Invalid coach explanation");
+            if (!Array.isArray(paragraphs) || paragraphs.length !== 1 || paragraphs.some((p) => typeof p !== "string" || p.trim().length < 8 || p.length > 350)) throw new Error("Invalid coach explanation");
             result.paragraphs = paragraphs.map((p) => p.trim());
           } catch {
             result.paragraphs = fallbackMoveExplanation(verifiedFacts);
@@ -248,7 +248,7 @@ export async function runCoach(userId: string, pgn: string, input: CoachRequest,
           activeProviders++;
           try {
             const paragraphs = await provider.explainMove(verifiedFacts, model, undefined, "summary");
-            if (!Array.isArray(paragraphs) || paragraphs.length !== 1 || paragraphs.some((p) => typeof p !== "string" || p.trim().length < 12 || p.length > 500)) throw new Error("Invalid coach summary");
+            if (!Array.isArray(paragraphs) || paragraphs.length !== 1 || paragraphs.some((p) => typeof p !== "string" || p.trim().length < 8 || p.length > 350)) throw new Error("Invalid coach summary");
             result.paragraphs = paragraphs.map((p) => p.trim());
           } catch {
             result.paragraphs = verifiedFacts.slice(0, 3);
@@ -265,7 +265,7 @@ export async function runCoach(userId: string, pgn: string, input: CoachRequest,
           activeProviders++;
           try {
             const paragraphs = await provider.explainMove(verifiedFacts, model);
-            if (!Array.isArray(paragraphs) || paragraphs.length !== 1 || paragraphs.some((p) => typeof p !== "string" || p.trim().length < 12 || p.length > 500)) throw new Error("Invalid coach explanation");
+            if (!Array.isArray(paragraphs) || paragraphs.length !== 1 || paragraphs.some((p) => typeof p !== "string" || p.trim().length < 8 || p.length > 350)) throw new Error("Invalid coach explanation");
             result.paragraphs = paragraphs.map((p) => p.trim());
           } catch {
             result.paragraphs = fallbackMoveExplanation(verifiedFacts);
