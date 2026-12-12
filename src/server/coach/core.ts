@@ -195,7 +195,7 @@ export async function runCoach(userId: string, pgn: string, input: CoachRequest,
     }
     const review = await trustedReview(reviewKey, parsed.records);
     const result = input.mode === "summary" ? summary(parsed.records, review) : describeMove(parsed.records, review, input.ply, topic);
-    if (input.mode === "move" && result.paragraphs.length > 0) {
+    if (input.mode !== "summary" && input.mode !== "question" && result.paragraphs.length > 0) {
       const verifiedFacts = result.paragraphs;
       if (provider.explainMove) {
         if (activeProviders >= 4) result.paragraphs = fallbackMoveExplanation(verifiedFacts);
