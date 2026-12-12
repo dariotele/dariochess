@@ -39,5 +39,5 @@ const proseProvider: TopicProvider = {
 const prose = await runCoach("natural-language-coach-test", pgn, { mode: "move", ply: 3 }, proseProvider);
 assert.equal(prose.paragraphs.length, 1);
 assert.ok(!JSON.stringify(prose.paragraphs).includes("Stockfish"));
-assert.ok(prose.paragraphs[0].startsWith("This move gave"));
+assert.ok(prose.paragraphs[0].startsWith("This move gives"));
 console.log("PASS coach provider generates simple natural-language teaching paragraphs");
