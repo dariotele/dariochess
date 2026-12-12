@@ -274,7 +274,7 @@ export default function SettingsPage() {
                       ))}
                     </div>
                   </SettingItem>
-                  <SettingItem label="Annotation colors" description="Chess.com mode draws a yellow arrow and red square highlight by default. The arrow appears only after you release right-click. Ctrl, Alt and Shift select other colors.">
+                  <SettingItem label="Annotation colors" description="Chess.com mode draws a yellow arrow and red square highlight by default. The arrow appears only after you release right-click. Ctrl, Alt and Shift select other colors." query={query}>
                     <SelectControl label="Annotation color mode" value={settings.annotationStyle} onChange={(value) => update({ annotationStyle: value as Settings["annotationStyle"] })} options={[{ value: "chesscom", label: "Chess.com colors (default)" }, { value: "classic", label: "Classic selected-color mode" }]} />
                   </SettingItem>
                   <SettingItem label="Board size" description="The board now starts slightly larger; increase it further when your screen has room." query={query}>
