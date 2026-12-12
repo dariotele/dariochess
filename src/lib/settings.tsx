@@ -7,7 +7,7 @@ import { useAuth } from "./auth-context";
 import { loadSettings, saveSettings, SETTINGS_STORAGE_KEY, LEGACY_SETTINGS_KEYS, type SettingsStorage } from "./settings-storage";
 import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from "./settings-model";
 
-export { BOARD_THEMES, PIECE_SETS, PIECE_SET_ASSETS, PIECE_SET_FILTERS, pieceAssetPath } from "./settings-model";
+export { BOARD_THEMES, PIECE_SETS, PIECE_SET_ASSETS, PIECE_SET_FILTERS, PIECE_COLOR_THEMES, PIECE_COLOR_FILTERS, pieceAssetPath } from "./settings-model";
 export type { BoardThemeKey, PieceSetKey, Settings } from "./settings-model";
 export { DEFAULT_SETTINGS } from "./settings-model";
 

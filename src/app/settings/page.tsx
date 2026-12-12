@@ -6,6 +6,8 @@ import {
   BOARD_THEMES,
   PIECE_SETS,
   PIECE_SET_FILTERS,
+  PIECE_COLOR_THEMES,
+  PIECE_COLOR_FILTERS,
   pieceAssetPath,
   useSettings,
   type BoardThemeKey,
@@ -28,8 +30,8 @@ const CATEGORIES: { id: Category; label: string; description: string }[] = [
 
 const CATEGORY_SEARCH_TEXT: Record<Category, string> = {
   general: "interface theme dark light preferred orientation white black default viewpoint computer online games local presentation compact interface spacing controls",
-  board: "board theme palettes custom colors light dark background border board size scale coordinates file rank last-move selected-square check legal-move indicators dots rings glow piece animation duration speed",
-  pieces: "piece set classic modern minimalist 3d-inspired traditional tournament elegant six chess pieces white black families live piece preview",
+  board: "board theme palettes custom colors light dark background border board size scale coordinates file rank last-move selected-square check legal-move indicators dots rings glow piece animation duration speed Chess.com arrows yellow red square highlights annotation colors",
+  pieces: "piece set classic modern minimalist 3d-inspired traditional tournament elegant six chess pieces white black families live piece preview colors blue red purple gold emerald monochrome",
   sounds: "master sound master volume overall output sound theme classic modern soft arcade minimal individual effects move capture check checkmate castling promotion game start game end illegal move draw resignation button interaction enabled volume preview",
   gameplay: "move confirmation promotion choice ask queen rook bishop knight local 2 player presentation standard automatic turn-based flip two-sided phone tablet computer difficulty stockfish legal-move hints move animation",
   accessibility: "high contrast reduced motion clear move indicators large controls screen-reader announcements",
@@ -59,7 +61,8 @@ const CATEGORY_DEFAULTS: Record<Category, Partial<Settings>> = {
   board: {
     boardTheme: "green",
     boardColors: { light: "#f0d9b5", dark: "#b58863", background: "#171614", border: "#3f3c38" },
-    boardSize: 100,
+    boardSize: 105,
+    annotationStyle: "chesscom",
     boardBorder: true,
     coordinates: true,
     highlightMoves: true,
@@ -70,7 +73,7 @@ const CATEGORY_DEFAULTS: Record<Category, Partial<Settings>> = {
     animations: true,
     animationSpeed: 180,
   },
-  pieces: { pieceSet: "classic" },
+  pieces: { pieceSet: "classic", pieceColorTheme: "classic" },
   sounds: {
     sound: true,
     soundVolume: 0.65,
@@ -271,8 +274,11 @@ export default function SettingsPage() {
                       ))}
                     </div>
                   </SettingItem>
-                  <SettingItem label="Board size" description="Scale the board inside the available game area." query={query}>
-                    <RangeControl label="Board size" value={settings.boardSize} min={60} max={100} step={5} suffix="%" onChange={(boardSize) => update({ boardSize })} />
+                  <SettingItem label="Annotation colors" description="Chess.com mode draws a yellow arrow and red square highlight by default. The arrow appears only after you release right-click. Ctrl, Alt and Shift select other colors." query={query}>
+                    <SelectControl label="Annotation color mode" value={settings.annotationStyle} onChange={(value) => update({ annotationStyle: value as Settings["annotationStyle"] })} options={[{ value: "chesscom", label: "Chess.com colors (default)" }, { value: "classic", label: "Classic selected-color mode" }]} />
+                  </SettingItem>
+                  <SettingItem label="Board size" description="The board now starts slightly larger; increase it further when your screen has room." query={query}>
+                    <RangeControl label="Board size" value={settings.boardSize} min={60} max={115} step={5} suffix="%" onChange={(boardSize) => update({ boardSize })} />
                   </SettingItem>
                   <SettingItem label="Board border" description="Show the selected border color around the board." query={query}>
                     <Toggle label="Board border" checked={settings.boardBorder} onChange={(boardBorder) => update({ boardBorder })} />
@@ -313,7 +319,7 @@ export default function SettingsPage() {
                           <span className="flex h-11 items-center justify-center">
                             {(["K", "Q", "N"] as const).map((piece) => (
                               // eslint-disable-next-line @next/next/no-img-element
-                              <img key={piece} src={pieceAssetPath(key, "w", piece)} alt="" className="h-10 w-8" style={{ filter: PIECE_SET_FILTERS[key] }} />
+                              <img key={piece} src={pieceAssetPath(key, "w", piece)} alt="" className="h-10 w-8" style={{ filter: `${PIECE_SET_FILTERS[key]} ${PIECE_COLOR_FILTERS[settings.pieceColorTheme].w}` }} />
                             ))}
                           </span>
                           {PIECE_SETS[key]}
@@ -321,14 +327,17 @@ export default function SettingsPage() {
                       ))}
                     </div>
                   </SettingItem>
-                  <SettingItem label="Live piece preview" description="The board preview uses the selected set for both colors and all six piece types." query={query}>
+                  <SettingItem label="Piece colors" description="Keep the original colors or tint both sides with coordinated color palettes." query={query}>
+                    <SelectControl label="Piece color theme" value={settings.pieceColorTheme} onChange={(value) => update({ pieceColorTheme: value as Settings["pieceColorTheme"] })} options={Object.entries(PIECE_COLOR_THEMES).map(([value, label]) => ({ value, label }))} />
+                  </SettingItem>
+                  <SettingItem label="Live piece preview" description="The board preview uses the selected set, piece colors and all six piece types." query={query}>
                     <div className="grid grid-cols-6 gap-1 rounded-lg bg-panel2 p-2">
                       {(["K", "Q", "R", "B", "N", "P"] as const).map((piece) => (
                         <div key={piece} className="flex flex-col items-center">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={pieceAssetPath(settings.pieceSet, "w", piece)} alt={`White ${piece}`} className="h-8 w-8" style={{ filter: PIECE_SET_FILTERS[settings.pieceSet] }} />
+                          <img src={pieceAssetPath(settings.pieceSet, "w", piece)} alt={`White ${piece}`} className="h-8 w-8" style={{ filter: `${PIECE_SET_FILTERS[settings.pieceSet]} ${PIECE_COLOR_FILTERS[settings.pieceColorTheme].w}` }} />
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={pieceAssetPath(settings.pieceSet, "b", piece)} alt={`Black ${piece}`} className="h-8 w-8" style={{ filter: PIECE_SET_FILTERS[settings.pieceSet] }} />
+                          <img src={pieceAssetPath(settings.pieceSet, "b", piece)} alt={`Black ${piece}`} className="h-8 w-8" style={{ filter: `${PIECE_SET_FILTERS[settings.pieceSet]} ${PIECE_COLOR_FILTERS[settings.pieceColorTheme].b}` }} />
                         </div>
                       ))}
                     </div>

@@ -7,7 +7,7 @@ import { AnnotationLayer, AnnotationToolbar } from "@/components/AnnotationLayer
 import {
   DEFAULT_ANN_COLOR,
   EMPTY_ANNOTATIONS,
-  colorFromModifiers,
+  annotationColorsFromModifiers,
   hitTestArrow,
   removeArrowAt,
   toggleArrow,
@@ -17,7 +17,7 @@ import {
   type Annotations,
 } from "@/lib/annotations";
 import type { Color } from "@/lib/chess-utils";
-import { BOARD_THEMES, PIECE_SET_FILTERS, pieceAssetPath, useSettings } from "@/lib/settings";
+import { BOARD_THEMES, PIECE_SET_FILTERS, PIECE_COLOR_FILTERS, pieceAssetPath, useSettings } from "@/lib/settings";
 
 export interface BoardArrow {
   from: string;
@@ -62,6 +62,7 @@ interface Draw {
   from: string;
   to: string;
   color: AnnColor;
+  squareColor: AnnColor;
   pointerId: number;
 }
 interface Pending {
@@ -70,6 +71,7 @@ interface Pending {
   sx: number;
   sy: number;
   color: AnnColor;
+  squareColor: AnnColor;
   prevSelected: string | null;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -228,8 +230,8 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
     return { x: ((clientX - rect.left) / rect.width) * 8, y: ((clientY - rect.top) / rect.height) * 8 };
   };
 
-  const startDraw = (e: React.PointerEvent, sq: string, color: AnnColor) => {
-    setDraw({ from: sq, to: sq, color, pointerId: e.pointerId });
+  const startDraw = (e: React.PointerEvent, sq: string, color: AnnColor, squareColor: AnnColor) => {
+    setDraw({ from: sq, to: sq, color, squareColor, pointerId: e.pointerId });
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
@@ -247,7 +249,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
     const pt = boardPoint(clientX, clientY);
     const hit = pt ? hitTestArrow(ann.arrows, pt, orientation) : -1;
     if (hit >= 0) setAnn((a) => removeArrowAt(a, hit));
-    else setAnn((a) => toggleSquare(a, d.from, d.color));
+    else setAnn((a) => toggleSquare(a, d.from, d.squareColor));
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -258,7 +260,10 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
     if (annotate && e.pointerType === "mouse" && e.button === 2) {
       if (drag || draw) return;
       const sq = squareAt(e.clientX, e.clientY);
-      if (sq) startDraw(e, sq, colorFromModifiers(e, penColor));
+      if (sq) {
+        const colors = annotationColorsFromModifiers(e, penColor, settings.annotationStyle);
+        startDraw(e, sq, colors.arrow, colors.square);
+      }
       return;
     }
     if (e.button > 0 || draw) return;
@@ -287,14 +292,15 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
     if (annotate && e.pointerType !== "mouse") {
       cancelPending();
       const pointerId = e.pointerId;
-      const color = colorFromModifiers(e, penColor);
+      const colors = annotationColorsFromModifiers(e, penColor, settings.annotationStyle);
       const target = e.currentTarget as HTMLElement;
       pending.current = {
         pointerId,
         sq,
         sx: e.clientX,
         sy: e.clientY,
-        color,
+        color: colors.arrow,
+        squareColor: colors.square,
         prevSelected,
         timer: setTimeout(() => {
           const p = pending.current;
@@ -302,7 +308,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
           if (!p) return;
           setDrag(null);
           setSelected(p.prevSelected);
-          setDraw({ from: p.sq, to: p.sq, color: p.color, pointerId: p.pointerId });
+          setDraw({ from: p.sq, to: p.sq, color: p.color, squareColor: p.squareColor, pointerId: p.pointerId });
           try {
             target.setPointerCapture(p.pointerId);
           } catch {
@@ -452,7 +458,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
               alt=""
               draggable={false}
               className={`absolute inset-0 h-full w-full select-none ${slideClass}`}
-              style={{ ...slide, opacity: hiddenByDrag ? 0.3 : 1, pointerEvents: "none", filter: PIECE_SET_FILTERS[settings.pieceSet], rotate: faceBlackPieces && piece === piece.toLowerCase() ? "180deg" : undefined }}
+              style={{ ...slide, opacity: hiddenByDrag ? 0.3 : 1, pointerEvents: "none", filter: `${PIECE_SET_FILTERS[settings.pieceSet]} ${PIECE_COLOR_FILTERS[settings.pieceColorTheme][piece === piece.toUpperCase() ? "w" : "b"]}`, rotate: faceBlackPieces && piece === piece.toLowerCase() ? "180deg" : undefined }}
             />
           )}
           {target !== undefined && <div className="pointer-events-none absolute" style={targetStyle} />}
@@ -493,7 +499,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
     : `Starting position. ${turn === "w" ? "White" : "Black"} to move.`;
 
   return (
-    <div className="relative select-none" style={{ width: `${settings.boardSize}%`, marginInline: "auto", background: settings.boardColors.background }}>
+    <div className="relative select-none" style={{ width: `${settings.boardSize}%`, maxWidth: "calc(100vw - 32px)", marginInline: "auto", background: settings.boardColors.background }}>
       <div
         ref={boardRef}
         role="grid"
@@ -536,7 +542,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
             })}
           </svg>
         )}
-        {annotate && <AnnotationLayer annotations={ann} preview={preview} orientation={orientation} />}
+        {annotate && <AnnotationLayer annotations={ann} preview={settings.annotationStyle === "chesscom" ? null : preview} orientation={orientation} />}
         {promo && (
           <div className="absolute inset-0 z-30 bg-black/40" onClick={() => setPromo(null)}>
             <div
@@ -599,7 +605,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
             left: drag.x,
             top: drag.y,
             transform: `translate(-50%, -60%) scale(1.15)${faceBlackPieces && pieces[drag.from] === pieces[drag.from].toLowerCase() ? " rotate(180deg)" : ""}`,
-            filter: PIECE_SET_FILTERS[settings.pieceSet],
+            filter: `${PIECE_SET_FILTERS[settings.pieceSet]} ${PIECE_COLOR_FILTERS[settings.pieceColorTheme][pieces[drag.from] === pieces[drag.from].toUpperCase() ? "w" : "b"]}`,
           }}
         />
       )}

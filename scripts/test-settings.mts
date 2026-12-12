@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { BOARD_THEMES, DEFAULT_SETTINGS, PIECE_SETS, PIECE_SET_ASSETS, SOUND_NAMES, sanitizeSettings, settingsUpdateSchema } from "../src/lib/settings-model";
+import { BOARD_THEMES, DEFAULT_SETTINGS, PIECE_SETS, PIECE_SET_ASSETS, PIECE_COLOR_THEMES, SOUND_NAMES, sanitizeSettings, settingsUpdateSchema } from "../src/lib/settings-model";
+import { annotationColorsFromModifiers, DEFAULT_ANN_COLOR } from "../src/lib/annotations";
 import { LEGACY_SETTINGS_KEYS, SETTINGS_STORAGE_KEY, loadSettings, saveSettings, type SettingsStorage } from "../src/lib/settings-storage";
 
 let passed = 0;
@@ -44,9 +45,21 @@ check("guest settings persist and reload", loadSettings(storage).settings.sound)
 
 check("server settings API accepts the complete validated settings shape", settingsUpdateSchema.safeParse({ settings: DEFAULT_SETTINGS }).success);
 check("server settings API rejects invalid volume and board colors", !settingsUpdateSchema.safeParse({ settings: { ...DEFAULT_SETTINGS, soundVolume: 2, boardColors: { ...DEFAULT_SETTINGS.boardColors, light: "invalid" } } }).success);
-check("all eight requested built-in board palettes are present", Object.keys(BOARD_THEMES).filter((key) => key !== "custom").length === 8);
+check("all nine built-in board palettes are present, including the Chess.com-inspired green preset", Object.keys(BOARD_THEMES).filter((key) => key !== "custom").length === 9);
 check("custom colors are available as a separate board palette", BOARD_THEMES.custom.label === "Custom colors");
 check("all seven requested piece-set choices are present", Object.keys(PIECE_SETS).length === 7);
+check("five coordinated piece color themes are available", Object.keys(PIECE_COLOR_THEMES).length === 5);
+check("Chess.com-style annotations are the default", DEFAULT_SETTINGS.annotationStyle === "chesscom");
+check("the default annotation color is yellow", DEFAULT_ANN_COLOR === "yellow");
+const noModifiers = { shiftKey: false, ctrlKey: false, metaKey: false, altKey: false };
+const ctrl = { ...noModifiers, ctrlKey: true };
+const alt = { ...noModifiers, altKey: true };
+const shift = { ...noModifiers, shiftKey: true };
+check("Chess.com mode defaults to a yellow arrow and red square", JSON.stringify(annotationColorsFromModifiers(noModifiers, "yellow", "chesscom")) === JSON.stringify({ arrow: "yellow", square: "red" }));
+check("Ctrl draws a red arrow and yellow square", JSON.stringify(annotationColorsFromModifiers(ctrl, "yellow", "chesscom")) === JSON.stringify({ arrow: "red", square: "yellow" }));
+check("Alt draws blue arrows and highlights", JSON.stringify(annotationColorsFromModifiers(alt, "yellow", "chesscom")) === JSON.stringify({ arrow: "blue", square: "blue" }));
+check("Shift draws green arrows and highlights", JSON.stringify(annotationColorsFromModifiers(shift, "yellow", "chesscom")) === JSON.stringify({ arrow: "green", square: "green" }));
+check("the board default is slightly larger than before", DEFAULT_SETTINGS.boardSize > 100);
 check("all seven choices use distinct, complete SVG families", new Set(Object.values(PIECE_SET_ASSETS)).size === 7);
 
 const pieces = ["K", "Q", "R", "B", "N", "P"];
