@@ -441,7 +441,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
           aria-label={squareName}
           aria-selected={isSel}
           className="relative"
-          style={{ backgroundColor: isLight ? theme.light : theme.dark }}
+          style={{ backgroundColor: isLight ? theme.light : theme.dark, cursor: piece ? "grab" : "default" }}
           data-square={sq}
         >
           {isLast && <div className="absolute inset-0" style={{ background: settings.highContrast ? "rgba(255,220,0,.72)" : "rgba(255, 214, 0, 0.38)" }} />}
@@ -506,7 +506,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
         aria-label={`Chess board, ${turn === "w" ? "White" : "Black"} to move`}
         tabIndex={0}
         onKeyDown={onBoardKeyDown}
-        className="relative grid aspect-square w-full touch-none grid-cols-8 grid-rows-8 overflow-hidden rounded-md shadow-xl outline-none focus-visible:ring-4 focus-visible:ring-accent"
+        className="chess-board relative grid aspect-square w-full touch-none grid-cols-8 grid-rows-8 overflow-hidden rounded-md shadow-xl outline-none focus-visible:ring-4 focus-visible:ring-accent"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
