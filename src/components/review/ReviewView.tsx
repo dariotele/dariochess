@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Download, Lightbulb, RefreshCw, Square, Zap } from "lucide-react";
+import { CoachPanel } from "@/components/review/CoachPanel";
 import { Board, type BoardArrow } from "@/components/Board";
 import { EvalBar } from "@/components/EvalBar";
 import { MoveList } from "@/components/MoveList";
@@ -14,6 +15,7 @@ import { ANALYSIS_LEVELS, CLASS_META, CLASS_ORDER, reviewGame, type AnalysisLeve
 import { playSound, soundForMove } from "@/lib/sound";
 
 interface Props {
+  coachGameId?: string | null;
   records: MoveRecord[];
   white: string;
   black: string;
@@ -48,7 +50,7 @@ function EvalGraph({ review, partial, ply, onSelect }: { review: GameReview | nu
   );
 }
 
-export function ReviewView({ records, white, black, result, termination, cached, onAnalysisDone }: Props) {
+export function ReviewView({ records, white, black, result, termination, cached, onAnalysisDone, coachGameId = null }: Props) {
   const getEngine = useEngineRef();
   const [reviewState, setReviewState] = useState<{ source: GameReview | null; value: GameReview | null }>({ source: cached, value: cached });
   const review = reviewState.source === cached ? reviewState.value : cached;
@@ -199,6 +201,7 @@ export function ReviewView({ records, white, black, result, termination, cached,
       </div>
 
       <aside className="card flex flex-col gap-3 p-3 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
+        <CoachPanel gameId={coachGameId} ply={ply} />
         <div className="flex items-center justify-between px-1">
           <h2 className="text-lg font-extrabold">Game Review</h2>
           <span className="text-xs font-bold text-muted">

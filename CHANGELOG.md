@@ -1,5 +1,11 @@
 # Changelog
 
+## AI Chess Coach
+
+- Added an on-demand coach panel to account-saved Game Review, with independent server-side Stockfish review, deterministic grounded move/summary output, and Gemini-classified follow-up topics.
+- Added ownership and active-game checks, request validation, bounded process-local resource controls, private in-memory caching, legal-variation validation and safe failure states. Guest games remain local-only.
+- Added coach unit, engine and browser tests; no database migration. See COACH.md for deployment, privacy and scaling limitations.
+
 ## Complete settings and local-play update
 
 - Expanded settings into General, Board, Pieces, Sounds, Gameplay and Accessibility categories, with search, descriptions, live board/piece previews, reset-category and reset-all actions.

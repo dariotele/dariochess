@@ -59,6 +59,7 @@ export default function ReviewPage() {
 
   return (
     <ReviewView
+      coachGameId={id.startsWith("local_") ? null : id}
       records={parsed.records}
       white={game.white}
       black={game.black}

@@ -1,21 +1,22 @@
-# Patch instructions
+# Complete patch instructions
 
-Base commit: `0abc8f290f9205336564d03f5a17c2e0e84e9471`.
-
-From a clean checkout of that exact commit, run:
+This patch includes the earlier quality/premove changes **and** AI Chess Coach. Apply it once to a clean checkout of base commit `0abc8f290f9205336564d03f5a17c2e0e84e9471`; do not apply it on top of the earlier quality-fixes patch.
 
 ```sh
-git apply --check /path/to/dariochess-quality-fixes.patch
-git apply /path/to/dariochess-quality-fixes.patch
+git status --short                   # resolve or back up any local changes first
+git rev-parse HEAD                   # confirm the base commit above
+git apply --check /path/to/dariochess-complete.patch
+git apply /path/to/dariochess-complete.patch
 npm ci
 npm test
+npm run test:coach
 npm run typecheck
 npm run lint
 npm run build
 ```
 
-No database migration is included. Review TESTING-REPORT.md before deployment. A real PostgreSQL-backed staging environment and real browsers/devices are required to validate the unverified multiplayer and presentation requirements. The patch intentionally does not include secrets or environment files. Refer to the upstream README for local environment setup. The supplied ZIP omits all environment files; configure your own deployment environment separately.
+Inspect the changes with `git diff` and `git status`, then add, commit and push them to your GitHub repository. These changes do not require a new database migration. Existing first-time database setup still follows the upstream README.
 
-## Optional integration checks
+For the coach, add `GEMINI_API_KEY` to your Railway **service variables**, not to GitHub or the patch. Optionally set `GEMINI_MODEL` (default: `gemini-3.5-flash-lite`). Deploy or redeploy after setting the variables. See `COACH.md` for free-tier terms, privacy, configuration and limitations. The coach is unavailable to local-only guests and uses bounded in-process controls that require additional shared infrastructure for multi-instance deployment. A real Gemini provider call has not been verified without a key.
 
-Point `BASE` at an isolated running test server connected to a disposable PostgreSQL database, then run `npm run test:multiplayer`. This creates accounts and games and waits for real timeouts. The optional `scripts/test-browser-*.mjs` scripts use Playwright/Chromium installed separately and the same `BASE`; the online browser test also creates accounts and games. Never run these tests against production data. See TESTING-REPORT.md for details and limitations.
+The patch includes no environment files, secrets, `node_modules` or build output. See `TESTING-REPORT.md` for test details and important remaining multiplayer, device and scaling limitations. Optional browser and multiplayer tests require a separate Playwright installation and an isolated PostgreSQL-backed test server; never run those tests on production data.

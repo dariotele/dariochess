@@ -13,9 +13,11 @@
     "test:engine": "tsx scripts/test-engine.mts",
     "test:multiplayer": "node scripts/test-multiplayer.mjs",
     "test:online-sync": "tsx scripts/test-online-sync.mts",
-    "test:premove": "tsx scripts/test-premove.mts"
+    "test:premove": "tsx scripts/test-premove.mts",
+    "test:coach": "tsx scripts/test-coach.mts"
   },
   "dependencies": {
+    "@google/genai": "^2.32.0",
     "chess.js": "^1.4.0",
     "dotenv": "17.3.1",
     "drizzle-orm": "0.45.2",

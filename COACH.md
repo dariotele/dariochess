@@ -1,0 +1,19 @@
+# AI Chess Coach
+
+The coach is inside Game Review for account-saved games. Choose a move and select **Explain move**, request a **Game summary**, or ask a follow-up. No coach analysis is started automatically. Guest games remain local and are unavailable to this server-verified feature. The route blocks users participating in an active DarioChess online game.
+
+## Configuration
+
+Set `GEMINI_API_KEY` as a **server-side** environment variable in your deployment's secret manager; never put it in browser code or commit it. Optionally set `GEMINI_MODEL`; the default is `gemini-3.5-flash-lite`. Restart the server after changing variables. No database migration is required. The Node runtime must be able to spawn Node subprocesses and read the bundled `public/stockfish/stockfish-19-lite-single.js` and adjacent WASM file. Some serverless/edge environments do not support this deployment model.
+
+Google lists the default model as supporting structured output and free-tier text input/output: https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite. Availability, quotas, and free-tier eligibility depend on the project and may change: https://ai.google.dev/gemini-api/docs/rate-limits. A billing-enabled project may incur charges; check https://ai.google.dev/gemini-api/docs/pricing before deployment. Google says free-tier content is used to improve its products. Only the follow-up question, not the saved PGN or player names, is sent to Gemini; users should not include sensitive data in their questions. Explain-move and summary use deterministic templates and do not call Gemini. A configured key is required to enable the panel consistently.
+
+## Grounding and limitations
+
+The server fetches the saved PGN by authenticated owner and independently runs Stockfish depth 8. The client-saved review is never trusted. Principal variations are replayed for legality, and output is rendered from server templates containing only engine/review facts. Gemini chooses among a small enum of follow-up topics; its prose is never displayed. This avoids generated tactical hallucinations but is not a general natural-language chess tutor: it cannot reliably answer arbitrary strategic or tactical questions and says so for unsupported topics. The question classifier can misunderstand a question, including an adversarial one. Depth-8 estimates, the existing classification heuristics, and the sample continuation are not proofs and may change with deeper analysis. Up to 120 half-moves are supported; the entire game is analyzed independently on a first request and can take time.
+
+The service applies bounded in-process concurrency, a 90-second engine deadline, a per-user 6-request/minute limit, and short in-memory caches and in-flight deduplication. **These controls are per process**, reset on restart, and are not a distributed quota or durable cache. Multi-instance production deployments need a shared atomic rate limiter, global concurrency control, and provider quota monitoring at the infrastructure layer. Cache entries expire logically (10 minutes for answers, 15 for reviews) and are evicted lazily; they are never persisted to the database. The provider SDK has retries disabled. No key, invalid inputs, engine failures, and provider/quota failures return a safe message.
+
+## Tests
+
+Run `npm run test:coach`, `npm test`, `npm run typecheck`, `npm run lint`, and `npm run build`. `scripts/test-browser-coach.mjs` additionally requires Playwright and an isolated PostgreSQL-backed test server with a fake key, for example `PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs BASE=http://127.0.0.1:3002 node scripts/test-browser-coach.mjs`. Never use production data for this test: it creates two accounts and a game. A real key is necessary for an actual Gemini call; mocked tests do not establish provider/model access.

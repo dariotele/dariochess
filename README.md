@@ -159,3 +159,7 @@ scripts            settings/local/engine tests, multiplayer + settings API regre
 4. Health check path: `/api/health` (returns 500 if the database is unreachable).
 
 The build does **not** need a database: the Drizzle/pg connection in `src/db/index.ts` is created lazily on the first query, so `next build` can import API routes without `DATABASE_URL`. At runtime a missing `DATABASE_URL` still fails loudly.
+
+## AI Chess Coach
+
+For setup, privacy, tested behavior, and operational limitations, see [COACH.md](COACH.md).
