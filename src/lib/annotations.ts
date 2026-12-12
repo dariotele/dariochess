@@ -13,7 +13,23 @@ export const ANN_COLORS: Record<AnnColor, { label: string; hex: string }> = {
 };
 
 export const ANN_COLOR_ORDER: AnnColor[] = ["green", "red", "blue", "yellow"];
-export const DEFAULT_ANN_COLOR: AnnColor = "green";
+export const DEFAULT_ANN_COLOR: AnnColor = "yellow";
+
+export type AnnotationStyle = "chesscom" | "classic";
+export function annotationColorsFromModifiers(
+  e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean },
+  base: AnnColor,
+  style: AnnotationStyle,
+): { arrow: AnnColor; square: AnnColor } {
+  if (style === "chesscom") {
+    if (e.shiftKey) return { arrow: "green", square: "green" };
+    if (e.ctrlKey || e.metaKey) return { arrow: "red", square: "yellow" };
+    if (e.altKey) return { arrow: "blue", square: "blue" };
+    return { arrow: base, square: "red" };
+  }
+  const color = colorFromModifiers(e, base);
+  return { arrow: color, square: color };
+}
 
 export interface AnnArrow {
   from: string;
