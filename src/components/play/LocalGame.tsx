@@ -450,7 +450,7 @@ export function LocalGame({ config, onExit }: { config: LocalConfig; onExit: () 
       <p className="two-sided-hint px-1 text-center text-xs text-muted">Place the phone or tablet between the players. The top controls face Black; the bottom controls face White. Both sides play on this single shared position.</p>
     </div>
   ) : (
-    <div className="game-board-layout mx-auto w-full max-w-[min(100%,calc(100dvh-16.5rem))] min-w-0">
+    <div className="game-board-layout mx-auto w-full max-w-[min(100%,calc(100dvh-13rem))] min-w-0">
       <div className="game-player-top">{bar(topColor)}</div>
       <div className="game-board-center my-1.5 flex gap-2">
         {showEval && <EvalBar score={evalScore} orientation={displayedOrientation} loading={live.loading && !live.error} />}
