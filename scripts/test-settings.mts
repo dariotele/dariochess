@@ -44,9 +44,13 @@ check("guest settings persist and reload", loadSettings(storage).settings.sound)
 
 check("server settings API accepts the complete validated settings shape", settingsUpdateSchema.safeParse({ settings: DEFAULT_SETTINGS }).success);
 check("server settings API rejects invalid volume and board colors", !settingsUpdateSchema.safeParse({ settings: { ...DEFAULT_SETTINGS, soundVolume: 2, boardColors: { ...DEFAULT_SETTINGS.boardColors, light: "invalid" } } }).success);
-check("all eight requested built-in board palettes are present", Object.keys(BOARD_THEMES).filter((key) => key !== "custom").length === 8);
+check("all nine built-in board palettes are present, including the Chess.com-inspired green preset", Object.keys(BOARD_THEMES).filter((key) => key !== "custom").length === 9);
 check("custom colors are available as a separate board palette", BOARD_THEMES.custom.label === "Custom colors");
 check("all seven requested piece-set choices are present", Object.keys(PIECE_SETS).length === 7);
+check("five coordinated piece color themes are available", Object.keys((await import("../src/lib/settings-model")).PIECE_COLOR_THEMES).length === 5);
+check("Chess.com-style annotations are the default", DEFAULT_SETTINGS.annotationStyle === "chesscom");
+check("the default annotation color is yellow", (await import("../src/lib/annotations")).DEFAULT_ANN_COLOR === "yellow");
+check("the board default is slightly larger than before", DEFAULT_SETTINGS.boardSize > 100);
 check("all seven choices use distinct, complete SVG families", new Set(Object.values(PIECE_SET_ASSETS)).size === 7);
 
 const pieces = ["K", "Q", "R", "B", "N", "P"];
