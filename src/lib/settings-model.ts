@@ -104,7 +104,7 @@ const boardColorsSchema = z.object({
 
 export const settingsSchema = z.object({
   theme: z.enum(["dark", "light"]),
-  boardTheme: z.enum(["classicBrown", "green", "blue", "purple", "dark", "minimalist", "wooden", "highContrast", "custom"]),
+  boardTheme: z.enum(["classicBrown", "green", "chesscom", "blue", "purple", "dark", "minimalist", "wooden", "highContrast", "custom"]),
   pieceSet: z.enum(["classic", "modern", "minimalist", "threeD", "traditional", "tournament", "elegant"]),
   pieceColorTheme: z.enum(["classic", "blueRed", "purpleGold", "emerald", "monochrome"]),
   annotationStyle: z.enum(["chesscom", "classic"]),
