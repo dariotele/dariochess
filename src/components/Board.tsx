@@ -542,7 +542,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
             })}
           </svg>
         )}
-        {annotate && <AnnotationLayer annotations={ann} preview={preview} orientation={orientation} />}
+        {annotate && <AnnotationLayer annotations={ann} preview={settings.annotationStyle === "chesscom" ? null : preview} orientation={orientation} />}
         {promo && (
           <div className="absolute inset-0 z-30 bg-black/40" onClick={() => setPromo(null)}>
             <div
