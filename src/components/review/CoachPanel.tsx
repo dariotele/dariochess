@@ -52,27 +52,27 @@ export function CoachPanel({ gameId, ply, records, onPreview }: { gameId: string
     setActiveLine(index); setStep(next);
     onPreview({ fen: move?.fen ?? line.startFen, lastMove: move ? { from: move.from, to: move.to } : null });
   }
-  return <section className="space-y-3 rounded-xl border border-amber-500/25 bg-panel2 p-3 shadow-sm" aria-labelledby="coach-title">
-    <div className="flex items-center gap-2"><Lightbulb size={17} aria-hidden="true" /><h3 id="coach-title" className="font-extrabold">AI Chess Coach</h3></div>
+  return <section className="coach-panel space-y-3 rounded-xl border border-amber-500/25 bg-panel2 p-3 shadow-sm" aria-labelledby="coach-title">
+    <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-amber-400/15 text-amber-400"><Lightbulb size={17} aria-hidden="true" /></span><div><h3 id="coach-title" className="font-extrabold">AI Chess Coach</h3><p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Your move, explained</p></div></div>{result?.classification && <span className="rounded-full px-2.5 py-1 text-xs font-extrabold text-white shadow-sm" style={{ backgroundColor: CLASS_META[result.classification].color }}>{CLASS_META[result.classification].label}</span>}</div>
     {!gameId ? <p className="text-sm text-muted">Coach is available for games saved to your account. Guest games stay on this device and cannot be verified by the server.</p> : <>
       <p className="text-xs text-muted">On demand only. Independent Stockfish supplies the facts; Gemini sorts follow-up questions into supported topics. Questions and selected position facts may be sent to Google; do not include private information in questions. Google&apos;s free-tier data terms may apply.</p>
       <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
-        <button type="button" className="btn btn-secondary w-full" disabled={loading || ply === 0} onClick={() => ask("move")}>Explain move</button>
+        <button type="button" className="coach-action btn btn-secondary w-full" disabled={loading || ply === 0} onClick={() => ask("move")}><Lightbulb size={15}/> Explain move</button>
         <button type="button" className="btn btn-secondary w-full" disabled={loading} onClick={() => ask("summary")}>Game summary</button>
       </div>
       <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void ask("question"); }}>
         <label htmlFor="coach-question" className="block text-sm font-bold">Ask about this move</label>
         <textarea id="coach-question" value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={300} rows={2} placeholder="What was the best continuation?" className="w-full resize-y rounded-lg border border-white/20 bg-bg p-2 text-sm" />
-        <button type="submit" className="btn btn-primary w-full" disabled={loading || !question.trim() || ply === 0}>Ask coach</button>
+        <button type="submit" className="btn btn-primary w-full" disabled={loading || !question.trim() || ply === 0}>Ask coach <ChevronRight size={16}/></button>
       </form>
       <div aria-live="polite" aria-busy={loading} className="text-sm">
         {loading && <p>Analyzing securely… The first request can take a while.</p>}
         {error && <p role="alert" className="text-red-400">{error}</p>}
         {result && <div className="space-y-3">
           <h4 className="rounded-lg border-l-4 bg-bg px-3 py-2 font-bold" style={{ borderColor: result.classification ? CLASS_META[result.classification]?.color : "#eab308" }}>{result.heading}{resultMode !== "summary" && resultPly !== ply ? ` (move ${resultPly})` : ""}</h4>
-          {result.paragraphs.map((p, i) => <p key={i}>{p}</p>)}
+          <div className="space-y-2">{result.paragraphs.map((p, i) => <div key={i} className={`coach-explanation rounded-lg border px-3 py-2.5 leading-relaxed ${i === 0 ? "coach-explanation-primary" : ""}`} style={{ borderInlineStartColor: i === 0 && result.classification ? CLASS_META[result.classification].color : undefined }}><p className="text-sm">{p}</p></div>)}</div>
           {result.selectionUnavailable && <p className="text-xs text-muted">Gemini is unavailable; showing the verified engine facts instead.</p>}
-          {result.lines?.map((line, index) => <div key={line.label} className="space-y-2 rounded-lg border border-line bg-bg p-2">
+          {result.lines?.map((line, index) => <div key={line.label} className="coach-line space-y-2 rounded-lg border border-line bg-bg p-3">
             <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold"><span>{line.label}</span><span className="text-muted">Start: {line.evaluation ?? "—"} · White</span></div>
             <div className="flex flex-wrap gap-1">{line.moves.map((m, i) => <button key={`${m.uci}-${i}`} type="button" aria-label={`Preview ${line.label}: ${m.san}`} onClick={() => showLine(index, i + 1)} className={`rounded-md px-2 py-1 font-mono text-sm transition-colors focus-visible:outline-2 focus-visible:outline-accent ${activeLine === index && step === i + 1 ? "bg-accent text-white" : "bg-panel2 hover:bg-accent/30"}`}>{m.san}</button>)}</div>
             {activeLine === index && <div className="flex flex-wrap items-center gap-1"><button type="button" className="btn btn-secondary !min-h-8 !px-2" onClick={() => showLine(index, step - 1)} disabled={step === 0} aria-label="Previous continuation move"><ChevronLeft size={16}/></button><span className="px-2 text-xs">{step}/{line.moves.length}</span><button type="button" className="btn btn-secondary !min-h-8 !px-2" onClick={() => showLine(index, step + 1)} disabled={step === line.moves.length} aria-label="Next continuation move"><ChevronRight size={16}/></button><button type="button" className="btn btn-secondary !min-h-8 !px-2 text-xs" onClick={() => { setActiveLine(null); onPreview(null); }}>Return to game</button></div>}
