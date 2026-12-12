@@ -61,7 +61,8 @@ const CATEGORY_DEFAULTS: Record<Category, Partial<Settings>> = {
   board: {
     boardTheme: "green",
     boardColors: { light: "#f0d9b5", dark: "#b58863", background: "#171614", border: "#3f3c38" },
-    boardSize: 100,
+    boardSize: 105,
+    annotationStyle: "chesscom",
     boardBorder: true,
     coordinates: true,
     highlightMoves: true,
@@ -72,7 +73,7 @@ const CATEGORY_DEFAULTS: Record<Category, Partial<Settings>> = {
     animations: true,
     animationSpeed: 180,
   },
-  pieces: { pieceSet: "classic" },
+  pieces: { pieceSet: "classic", pieceColorTheme: "classic" },
   sounds: {
     sound: true,
     soundVolume: 0.65,
