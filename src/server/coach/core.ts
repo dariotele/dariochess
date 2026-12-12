@@ -113,18 +113,18 @@ async function trustedReview(key: string, records: ReturnType<typeof parsePgn>["
 }
 export interface CoachResponse { heading: string; paragraphs: string[]; caveat: string; lines?: CoachLine[]; classification?: keyof typeof CLASS_META; selectionUnavailable?: boolean }
 function contradictsMoveClassification(text: string, classification: keyof typeof CLASS_META): boolean {
-  const claimed = text.match(/\\b(?:this|your|the)\\s+(?:played\\s+)?move\\s+(?:was|is|looks like|seems)\\s+(?:a\\s+)?(brilliant|great|best|excellent|good|book|inaccuracy|mistake|blunder|miss(?:ed)? win)\\b/i)?.[1];
+  const claimed = text.match(/\b(?:this|your|the)\s+(?:played\s+)?move\s+(?:was|is|looks like|seems)\s+(?:a\s+)?(brilliant|great|best|excellent|good|book|inaccuracy|mistake|blunder|miss(?:ed)? win)\b/i)?.[1];
   if (!claimed) return false;
-  return claimed.toLowerCase().replace(/\\s+/g, " ") !== CLASS_META[classification].label.toLowerCase();
+  return claimed.toLowerCase().replace(/\s+/g, " ") !== CLASS_META[classification].label.toLowerCase();
 }
 function fallbackMoveExplanation(facts: string[]): string[] {
   const classification = facts.find((fact) => fact.includes("The review classifies it as"));
   const label = classification?.match(/classifies it as ([^.]+)/)?.[1]?.toLowerCase();
   const alternative = facts.find((fact) => fact.startsWith("Stockfish's preferred move"));
-  const best = alternative?.match(/was ([^.]+)\\.$/)?.[1];
+  const best = alternative?.match(/was ([^.]+)\.$/)?.[1];
   const consequence = facts.find((fact) => fact.startsWith("Why this move is costly:") || fact.startsWith("In the sample line"));
   const first = label ? `This was a ${label}.` : "This move changed the position.";
-  if (consequence) return [first + " " + consequence.replace(/^Why this move is costly: /, "").replace(/ This is the engine's sample continuation, not a forced outcome\\.$/, ".")];
+  if (consequence) return [first + " " + consequence.replace(/^Why this move is costly: /, "").replace(/ This is the engine's sample continuation, not a forced outcome\.$/, ".")];
   if (best) return [first + ` A stronger choice was ${best}.`];
   return [first];
 
