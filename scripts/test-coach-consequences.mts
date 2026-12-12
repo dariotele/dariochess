@@ -33,11 +33,11 @@ const proseProvider: TopicProvider = {
   async select() { return "classification"; },
   async explainMove(facts) {
     assert.ok(facts.some((fact) => fact.includes("The review classifies it as")));
-    return ["This move gave your opponent a useful chance to attack.", "Before playing it, check which of your pieces could be taken next."];
+    return ["This move gives your opponent a chance to attack your exposed king."];
   },
 };
 const prose = await runCoach("natural-language-coach-test", pgn, { mode: "move", ply: 3 }, proseProvider);
-assert.equal(prose.paragraphs.length, 2);
+assert.equal(prose.paragraphs.length, 1);
 assert.ok(!JSON.stringify(prose.paragraphs).includes("Stockfish"));
 assert.ok(prose.paragraphs[0].startsWith("This move gave"));
 console.log("PASS coach provider generates simple natural-language teaching paragraphs");
