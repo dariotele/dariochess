@@ -441,7 +441,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
           aria-label={squareName}
           aria-selected={isSel}
           className="relative"
-          style={{ backgroundColor: isLight ? theme.light : theme.dark }}
+          style={{ backgroundColor: isLight ? theme.light : theme.dark, cursor: piece ? "grab" : "default" }}
           data-square={sq}
         >
           {isLast && <div className="absolute inset-0" style={{ background: settings.highContrast ? "rgba(255,220,0,.72)" : "rgba(255, 214, 0, 0.38)" }} />}
