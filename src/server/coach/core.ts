@@ -195,6 +195,23 @@ export async function runCoach(userId: string, pgn: string, input: CoachRequest,
     }
     const review = await trustedReview(reviewKey, parsed.records);
     const result = input.mode === "summary" ? summary(parsed.records, review) : describeMove(parsed.records, review, input.ply, topic);
+    if (input.mode === "question" && result.paragraphs.length > 0) {
+      const verifiedFacts = result.paragraphs;
+      if (provider.explainMove) {
+        if (activeProviders >= 4) result.paragraphs = fallbackMoveExplanation(verifiedFacts);
+        else {
+          activeProviders++;
+          try {
+            const paragraphs = await provider.explainMove(verifiedFacts, model);
+            if (!Array.isArray(paragraphs) || paragraphs.length < 2 || paragraphs.length > 3 || paragraphs.some((p) => typeof p !== "string" || p.trim().length < 12 || p.length > 500)) throw new Error("Invalid coach explanation");
+            result.paragraphs = paragraphs.map((p) => p.trim());
+          } catch {
+            result.paragraphs = fallbackMoveExplanation(verifiedFacts);
+            result.selectionUnavailable = true;
+          } finally { activeProviders--; }
+        }
+      } else result.paragraphs = fallbackMoveExplanation(verifiedFacts);
+    }
     if (input.mode !== "summary" && input.mode !== "question" && result.paragraphs.length > 0) {
       const verifiedFacts = result.paragraphs;
       if (provider.explainMove) {
