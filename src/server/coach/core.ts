@@ -171,8 +171,10 @@ export async function runCoach(userId: string, pgn: string, input: CoachRequest,
         try {
           const indices = await provider.selectFacts(result.paragraphs, model);
           if (!Array.isArray(indices) || !indices.length || indices.length > 4 || new Set(indices).size !== indices.length || indices.some((i) => !Number.isInteger(i) || i < 0 || i >= result.paragraphs.length)) throw new Error("Invalid fact selection");
-          // Always retain classification and evaluation; Gemini may only choose additional verified facts.
-          result.paragraphs = [...new Set([result.paragraphs[0], result.paragraphs[1], result.paragraphs[2], ...(result.paragraphs[3] ? [result.paragraphs[3]] : []), ...indices.map((i) => result.paragraphs[i]), ...result.paragraphs].filter(Boolean))];
+          // Keep the core explanation and any verified material consequence; Gemini only selects supporting details.
+          const core = result.paragraphs.slice(0, 3);
+          const consequences = result.paragraphs.filter((fact) => /Why this move is costly:|In the sample line .* your side wins|meaningful drop in your winning chances/.test(fact));
+          result.paragraphs = [...new Set([...core, ...consequences, ...indices.map((i) => result.paragraphs[i])].filter(Boolean))];
         } catch { result.selectionUnavailable = true; }
         finally { activeProviders--; }
       }
