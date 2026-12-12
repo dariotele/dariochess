@@ -33,6 +33,27 @@ assert.deepEqual(a, b); assert.equal(calls, 1);
 assert.ok(a.paragraphs.length >= 2);
 assert.ok(!JSON.stringify(a.paragraphs).includes("Stockfish"));
 assert.ok(!JSON.stringify(a).includes("Ignore"));
+let receivedQuestion = "";
+let receivedMode = "";
+const conversational: TopicProvider = {
+  async select() { return "alternative"; },
+  async explainMove(facts, _model, question, mode) {
+    receivedQuestion = question ?? "";
+    receivedMode = mode ?? "";
+    assert.ok(facts.length > 0);
+    return ["You asked about the best continuation. In this position, focus on developing your knight safely.", "That keeps your pieces coordinated and gives you a clearer plan for the next move."];
+  },
+};
+const directQuestion = "Why is developing my knight better here?";
+const answer = await runCoach("test-chat", pgn, { mode: "question", ply: 2, question: directQuestion }, conversational);
+assert.equal(receivedQuestion, directQuestion);
+assert.equal(receivedMode, "question");
+assert.match(answer.paragraphs[0], /You asked/);
+const summaryAnswer = await runCoach("test-summary", pgn, { mode: "summary", ply: 4 }, conversational);
+assert.equal(receivedMode, "summary");
+assert.equal(summaryAnswer.paragraphs.length, 2);
+assert.ok(!JSON.stringify(summaryAnswer.paragraphs).match(/Stockfish|centipawn|percentage-point|depth/i));
+console.log("PASS coach answers the exact question and summarizes games in plain language");
 await runCoach("test-b", pgn, input, fake); assert.equal(calls, 1);
 await runCoach("test-other", pgn, input, fake); assert.equal(calls, 2);
 console.log("PASS deduplication, cache, user partition and no generated arbitrary text");
