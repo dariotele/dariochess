@@ -216,6 +216,7 @@ export async function runCoach(userId: string, pgn: string, input: CoachRequest,
     const result = input.mode === "summary"
       ? summary(parsed.records, review)
       : describeMove(parsed.records, review, input.ply, input.mode === "question" && topic === "unsupported" ? "unsupported" : undefined);
+    if (input.mode === "question") { result.heading = "Coach answer"; result.lines = []; result.caveat = "Ask another question if you want to explore a different part of this position."; }
     if (input.mode === "question" && topic !== "unsupported" && result.paragraphs.length > 0) {
       const verifiedFacts = result.paragraphs;
       if (provider.answerQuestion) {
