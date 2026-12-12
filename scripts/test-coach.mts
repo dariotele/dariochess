@@ -41,14 +41,14 @@ const conversational: TopicProvider = {
     receivedQuestion = question ?? "";
     receivedMode = mode ?? "";
     assert.ok(facts.length > 0);
-    return ["You asked about the best continuation. Developing your knight keeps it safe and brings another piece into the game."];
+    return ["The best continuation is to develop your knight; it gets another piece into play without creating a new weakness."];
   },
 };
 const directQuestion = "Why is developing my knight better here?";
 const answer = await runCoach("test-chat", pgn, { mode: "question", ply: 2, question: directQuestion }, conversational);
 assert.equal(receivedQuestion, directQuestion);
 assert.equal(receivedMode, "question");
-assert.match(answer.paragraphs[0], /You asked/);
+assert.match(answer.paragraphs[0], /best continuation/i);
 const summaryAnswer = await runCoach("test-summary", pgn, { mode: "summary", ply: 4 }, conversational);
 assert.equal(receivedMode, "summary");
 assert.equal(summaryAnswer.paragraphs.length, 1);
