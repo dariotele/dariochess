@@ -506,7 +506,7 @@ export function Board({ fen, orientation, faceBlackPieces = false, movable, prem
         aria-label={`Chess board, ${turn === "w" ? "White" : "Black"} to move`}
         tabIndex={0}
         onKeyDown={onBoardKeyDown}
-        className="relative grid aspect-square w-full touch-none grid-cols-8 grid-rows-8 overflow-hidden rounded-md shadow-xl outline-none focus-visible:ring-4 focus-visible:ring-accent"
+        className="chess-board relative grid aspect-square w-full touch-none grid-cols-8 grid-rows-8 overflow-hidden rounded-md shadow-xl outline-none focus-visible:ring-4 focus-visible:ring-accent"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
